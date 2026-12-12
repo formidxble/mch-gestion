@@ -690,6 +690,7 @@ export function revisarDatos() {
     if ((tieneEst(f, 'Docente') || esPIE(f)) && !f.email) add('Funcionarios', 'info', 'f-mail|' + f.id, `${nm}: sin correo institucional`, 'Sin correo no puede entrar a su vista docente.', 'funcionarios', f.id);
     else if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) add('Funcionarios', 'error', 'f-mail-mal|' + f.id, `${nm}: correo no válido «${f.email}»`, '', 'funcionarios', f.id);
     if (tieneEst(f, 'Docente') && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: docente sin horario`, 'No tiene bloques en el horario. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
+    else if (estamentos(f).length && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: ${estamentos(f).join(' y ').toLowerCase()} sin horario`, 'Falta cargar su horario de entrada y salida. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
   }
   const mails = new Map(); for (const f of F) if (f.email) { const m = f.email.trim().toLowerCase(); if (mails.has(m)) add('Funcionarios', 'error', 'f-mail-dup|' + f.id, `Correo repetido: ${m}`, `Lo tienen ${nomF(mails.get(m))} y ${nombreCorto(f.nombre)}.`, 'funcionarios', f.id); else mails.set(m, f.id); }
   // Horario (bloques)
