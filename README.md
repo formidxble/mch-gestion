@@ -1,4 +1,6 @@
-# SIG-UTP · Plataforma de Gestión Técnico-Pedagógica
+# Gestión · Plataforma de Gestión Técnico-Pedagógica (antes SIG-UTP)
+
+La Hoja de Google de la base se llama **Gestión-BD**. Por compatibilidad, las claves internas del navegador (`sigutp:`), las carpetas de Drive «SIG-UTP Respaldos» y «SIG-UTP Materiales» y el origen `SIG-UTP` de los registros conservan el nombre antiguo.
 
 Colores institucionales del Colegio Marina de Chile (azul marino `#204070` y dorado `#f0c030`, tomados de colegiomarinadechile.cl).
 
@@ -22,7 +24,7 @@ Content-Security-Policy estricta. Al importar la base de horarios **el RUT no se
 
 ## Un solo archivo de datos
 
-Toda la plataforma se carga y se respalda con **un único libro**: `SIG-UTP_Base_Unificada_AAAA.xlsx`.
+Toda la plataforma se carga y se respalda con **un único libro**: `Gestion-BD_AAAA-MM-DD.xlsx`.
 Tiene una hoja `LEEME`, nueve hojas de datos (`01_Semanas_Clases` … `09_Cumpleanos`, con las mismas columnas
 que la planilla de Google) y hojas `VISTA_MES` con el calendario en grilla, solo de lectura.
 
@@ -123,8 +125,10 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
     código), `jornada` (mañana, tarde o ambas) y `tipo` (licencia, administrativo o medio administrativo). El servidor completa `id`,
     `nombre` y los formatos (acepta 15/12/2026). Los reemplazos se asignan en la app como siempre.
   - *Vigencia de las actividades fijas (talleres, reforzamientos, reuniones, usos de espacio):* cada una tiene `desde` y `hasta`
-    (vacíos = siempre) y `sin` (fechas en que no se hace). En la Semana, tocar una actividad fija → *Quitar solo esta semana*
-    (administración) la saca solo ese día. En *Actividades permanentes*, *Eliminar* pregunta: *Desde esa fecha en adelante*
+    (vacíos = siempre) y `sin` (fechas en que no se hace). En la Semana o el Calendario (con *Rutina* activa), tocar una actividad
+    fija → *Quitar solo esta semana* (la saca solo ese día) o *Terminar desde este día* (le pone fecha de término: deja de hacerse
+    desde ese día y las semanas anteriores la conservan). *Eliminar* desde ahí propone ese mismo día como fecha. En
+    *Actividades permanentes*, *Eliminar* (con hoy como fecha propuesta) pregunta: *Desde esa fecha en adelante*
     (queda con `hasta` y las semanas anteriores la siguen mostrando) o *Todas las semanas* (se borra también hacia atrás). Las
     que ya terminaron se ven con el botón *Terminadas*. Necesita el Apps Script republicado (columnas nuevas de la matriz).
   - *Talleres y reforzamientos:* al final del día, en dos sub-filas (reforzamiento, violeta; talleres, celeste) alineadas entre días.

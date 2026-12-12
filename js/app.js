@@ -64,7 +64,7 @@ function render(fondo) {
   $('#banner').innerHTML = S.nube && !S.sesionValida() && S.estado.rol ? `<div class="banner">${ic('alert')} Sesión expirada: ves la copia guardada en este dispositivo. <button class="btn sm" data-a="relogin">Iniciar sesión</button></div>` : (e.sync === 'error' && e.error ? `<div class="banner pink">${ic('alert')} ${esc(e.error)}</div>` : '');
 }
 let raf, pendFondo = false, hayFrente = false; const pedir = fondo => { if (fondo !== true) hayFrente = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const f = !hayFrente; hayFrente = false; render(f); }); };
-const vacio = () => `<div class="empty card"><h2>Bienvenido/a a SIG-UTP</h2><p>Aún no hay datos cargados. ${adm() ? 'Carga la <b>base de datos unificada</b> (.xlsx) para comenzar.' : 'Pide a la Jefatura de UTP que cargue la base de horarios.'}</p>${adm() ? `<a class="btn dark" href="#config">${ic('gear')} Ir a Configuración</a>` : ''}</div>`;
+const vacio = () => `<div class="empty card"><h2>Bienvenido/a a Gestión</h2><p>Aún no hay datos cargados. ${adm() ? 'Carga la <b>base de datos unificada</b> (.xlsx) para comenzar.' : 'Pide a la Jefatura de UTP que cargue la base de horarios.'}</p>${adm() ? `<a class="btn dark" href="#config">${ic('gear')} Ir a Configuración</a>` : ''}</div>`;
 const head = (t, sub, right) => `<div class="phead"><div><h1>${t}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="pacts">${right || ''}</div></div>`;
 const navFecha = (paso, lbl) => `<div class="datenav"><button class="ibtn" data-a="fecha" data-n="${-paso}" aria-label="Anterior">${ic('left')}</button><button class="pill" data-a="fecha-hoy">${lbl}</button><button class="ibtn" data-a="fecha" data-n="${paso}" aria-label="Siguiente">${ic('right')}</button></div>`;
 
@@ -128,7 +128,7 @@ function vHoy() {
 const evTools = e => `<div class="evt"><button data-a="ev-mv" data-id="${e.id}" data-n="-1" title="Día anterior" aria-label="Mover al día anterior">${ic('left')}</button><button data-a="ev-mv" data-id="${e.id}" data-n="1" title="Día siguiente" aria-label="Mover al día siguiente">${ic('right')}</button><select data-c="ev-sec" data-id="${e.id}" aria-label="Sección" title="Mover a otra sección">${SEC_OPC.map(([k, n]) => `<option value="${k}" ${L.seccionDe(e) === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="grow"></span><button data-a="edit-ev" data-id="${e.id}" title="Editar">Editar</button><button class="del" data-a="ev-del" data-id="${e.id}" title="Eliminar" aria-label="Eliminar">${ic('x')}</button></div>`;
 // Color de una actividad fija igual que en la Semana: talleres celeste, reforzamiento amarillo, reuniones amarillo pálido, colaborativo PIE rosado.
 const kRut = m => m.categoria === 'TALLER_ACLE' ? 'tal' : m.categoria === 'REFORZAMIENTO' ? 'ref' : m.categoria === 'REUNION_FIJA' ? (L.tipoReunion(m) === 'PIE' ? 'pie' : 'func') : 'ext';
-const rutChip = m => `<div class="rut k-${kRut(m)}" ${adm() ? `data-a="edit-mat" data-id="${m.id}"` : 'data-a="nada"'} title="${esc(`${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' · ' + L.nombreEspacio(m.sala_id) : ''}`)}"><b>${m.ini}</b> ${esc(m.titulo)}</div>`;
+const rutChip = (m, f) => `<div class="rut k-${kRut(m)}" ${adm() ? (f ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : `data-a="edit-mat" data-id="${m.id}"`) : 'data-a="nada"'} title="${esc(`${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' · ' + L.nombreEspacio(m.sala_id) : ''}`)}"><b>${m.ini}</b> ${esc(m.titulo)}</div>`;
 // Detalle por hora: cada línea "08:30 Ingreso a sala" se muestra con la hora destacada.
 // Clase de color de cada burbuja según su sección (vista semanal, Hoy y PDF).
 const K_SEC = { INFO: 'nota', ESTUDIANTES: 'est', UTP: 'func', PIE: 'pie', COLEGIO: 'col', EXTERNA: 'ext' };
@@ -373,7 +373,7 @@ function vCal() {
   do {
     for (let i = 0; i < 7; i++, d = L.addDias(d, 1)) {
       const en = L.pd(d).getUTCMonth() === m, w = i === 0 && sems[d], list = L.eventosDe(d).filter(e => L.enMensual(e) && (!ui.secMes || L.seccionDe(e) === ui.secMes)).sort((a, b) => L.ordenSec(a) - L.ordenSec(b)), rut = ui.rutMes && en && !ui.secMes ? (q => L.rutinaDe(d, { TALLER_ACLE: 1, REFORZAMIENTO: 1, REUNION_FIJA: 1 }).filter(m => m.categoria !== 'REUNION_FIJA' || q.has(m.id)))(new Set(L.reunionesDia(d).fijas.map(m => m.id))) : [];
-      g += `<div class="cal-d ${en ? '' : 'out'} ${d === L.hoy() ? 'today' : ''} ${i > 4 ? 'we' : ''} ${en && !list.length && !rut.length ? 'vac' : ''}" data-drop="dia:${d}" data-a="nuevo-ev" data-f="${d}" data-m="SI"><div class="cal-n"><span>${L.pd(d).getUTCDate()}<em> ${L.DIAS[i + 1]}</em></span>${w ? `<i class="tag ${w.num ? 'blue' : 'gray'}">${w.num ? 'S' + w.num : 'Receso'}</i>` : ''}</div>${list.map(e => evChip(e, false, false, true)).join('')}${rut.length ? `<div class="rutbox"><span class="rutlbl">Rutina</span>${rut.map(rutChip).join('')}</div>` : ''}</div>`;
+      g += `<div class="cal-d ${en ? '' : 'out'} ${d === L.hoy() ? 'today' : ''} ${i > 4 ? 'we' : ''} ${en && !list.length && !rut.length ? 'vac' : ''}" data-drop="dia:${d}" data-a="nuevo-ev" data-f="${d}" data-m="SI"><div class="cal-n"><span>${L.pd(d).getUTCDate()}<em> ${L.DIAS[i + 1]}</em></span>${w ? `<i class="tag ${w.num ? 'blue' : 'gray'}">${w.num ? 'S' + w.num : 'Receso'}</i>` : ''}</div>${list.map(e => evChip(e, false, false, true)).join('')}${rut.length ? `<div class="rutbox"><span class="rutlbl">Rutina</span>${rut.map(m => rutChip(m, d)).join('')}</div>` : ''}</div>`;
     }
   } while (L.pd(d).getUTCMonth() === m);
   const cnt = {}; for (const e of all('eventos')) if (L.enMensual(e)) cnt[e.fecha.slice(0, 7)] = (cnt[e.fecha.slice(0, 7)] || 0) + 1;
@@ -887,15 +887,15 @@ function guardar(f) {
   cerrarModal(); toast('Guardado', 'ok');
 }
 /** Eliminar una actividad fija: desde una fecha en adelante (las semanas anteriores la conservan) o todas sus semanas. */
-function mFinMat(id) {
-  const m = get('matriz', id); if (!m) return; const h = L.hoy();
+function mFinMat(id, fecha) {
+  const m = get('matriz', id); if (!m) return; const h = fecha || L.hoy();
   modal('Eliminar · ' + m.titulo, `<p>¿Desde cuándo deja de hacerse? Las semanas anteriores la siguen mostrando (Semana, Calendario, PDF).</p>
     <div class="form"><div class="fld"><label for="fin-desde">Deja de hacerse desde</label><input type="date" id="fin-desde" name="fin-desde" value="${h}"></div></div>
     <p class="muted sm">«Todas las semanas» la borra también de las semanas pasadas.</p>`,
     `<button class="btn danger" data-a="fin-mat" data-v="todas" data-id="${esc(id)}">Todas las semanas</button><span class="grow"></span><button class="btn dark" data-a="fin-mat" data-id="${esc(id)}">Desde esa fecha en adelante</button>`);
 }
 function borrar(btn, f) {
-  { const fm = $(`[data-form=${f}]`); if (fm && fm.dataset.t === 'matriz' && fm.dataset.id) return mFinMat(fm.dataset.id); }
+  { const fm = $(`[data-form=${f}]`); if (fm && fm.dataset.t === 'matriz' && fm.dataset.id) return mFinMat(fm.dataset.id, ui.matF); }
   if (!btn.dataset.ok) { btn.dataset.ok = 1; btn.textContent = '¿Seguro? Toca de nuevo'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.ok; btn.textContent = 'Eliminar'; } }, 3500); return; }
   const form = $(`[data-form=${f}]`), t = { susp: 'suspensiones', ev: 'eventos', aus: 'ausencias', blq: 'bloques', cum: 'cumpleanos', pry: 'proyectos', tar: 'tareas', crud: form.dataset.t }[f];
   if (!P.puedeBorrar(t, form.dataset.id)) return;
@@ -982,7 +982,7 @@ const A = {
   'mas-det': el => { const d = el.nextElementSibling, ab = d.hidden; d.hidden = !ab; el.setAttribute('aria-expanded', ab); el.firstChild.textContent = ab ? 'Ocultar detalles' : 'Todos los detalles'; if (ab) { const f = d.querySelector('select,input'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); } },
   'ver-dup': () => mDuplicados(),
   'ok-dup': () => { const sel = [...document.querySelectorAll('[data-par]:checked')].map(x => x.dataset.par); const pares = L.paresDuplicados(); let n = 0; for (const [a, b] of pares) if (sel.includes(a.id + '|' + b.id)) { put('eventos', L.fusionar(a, b)); del('eventos', b.id); n++; } cerrarModal(); toast(`${n} evento${n === 1 ? '' : 's'} fusionado${n === 1 ? '' : 's'}`, 'ok'); },
-  'dup-todos': el => { const v = el.dataset.v === '1'; document.querySelectorAll('[data-par]').forEach(x => x.checked = v); }, 'ev-del': el => borrarRapido('eventos', el.dataset.id), 'mat-del': el => adm() && borrarRapido('matriz', el.dataset.id),
+  'dup-todos': el => { const v = el.dataset.v === '1'; document.querySelectorAll('[data-par]').forEach(x => x.checked = v); }, 'ev-del': el => borrarRapido('eventos', el.dataset.id), 'mat-del': el => adm() && mFinMat(el.dataset.id, el.dataset.f),
   deshacer: () => { if (ultimo) { put(ultimo.t, ultimo.r); ultimo = null; toast('Restaurado', 'ok'); } },
   'ev-mv': el => { const e = get('eventos', el.dataset.id); if (!e || !ed()) return; let f = L.addDias(e.fecha, +el.dataset.n); while (L.dow(f) > 5) f = L.addDias(f, Math.sign(+el.dataset.n)); put('eventos', { ...e, fecha: f }); if (L.lunesDe(f) !== lunes()) toast(`Movido al ${L.DIAS[L.dow(f)].toLowerCase()} ${L.fechaCorta(f)} (otra semana)`, 'ok'); },
   'edit-cum': el => mCumple(el.dataset.id, el.dataset.f),
@@ -993,12 +993,12 @@ const A = {
   'ir-aus': () => { if (irAus) { ui.fecha = L.proximoHabil(irAus); location.hash = '#hoy'; } },
   'nueva-susp': () => mSusp(), 'edit-susp': el => mSusp(el.dataset.id),
   'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.s ? { seccion: el.dataset.s === 'FUNCIONARIOS' ? 'UTP' : el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
-  'edit-mat': el => adm() ? mCrud('matriz', el.dataset.id) : null, pendientes: () => mPendientes(),
+  'edit-mat': el => { if (!adm()) return; ui.matF = el.dataset.f || ''; mCrud('matriz', el.dataset.id); }, 'fija-fin': el => adm() && mFinMat(el.dataset.id, el.dataset.f), pendientes: () => mPendientes(),
   'pend-rev': el => { cerrarModal(); ui.revG = el.dataset.g; ui.revS = ''; ui.revN = 0; location.hash = '#revision'; }, 'mat-fin': () => { ui.matFin = !ui.matFin; },
   'cambiar-fija': el => { const m = get('matriz', el.dataset.id), f = el.dataset.f; if (!m || !ed()) return;
     const reu = m.categoria === 'REUNION_FIJA', dia = `${L.DIAS[L.dow(f)].toLowerCase()} ${L.fechaCorta(f)}`;
-    modal(m.titulo, `<p class="muted">${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · ${m.ini}–${m.fin}${m.sala_id ? ' · ' + esc(L.nombreEspacio(m.sala_id)) : ''}</p>${reu ? `<p>Al cambiarla solo este día, la reunión de esa semana toma el <b>título</b> que escribas y sus <b>líneas</b> (detalle por horario); la reunión fija no se repite ese día.</p>` : ''}${adm() ? `<p><b>Quitar solo esta semana</b> la saca del ${esc(dia)}; las demás semanas siguen igual. Para que deje de hacerse, usa <b>${reu ? 'Cambiar' : 'Editar'} todas las semanas</b> → Eliminar.</p>` : ''}`,
-      `${adm() ? `<button class="btn danger" data-a="fija-quitar" data-id="${esc(m.id)}" data-f="${f}">Quitar solo esta semana</button>` : ''}<span class="grow"></span>${reu ? `<button class="btn dark" data-a="fija-dia" data-id="${esc(m.id)}" data-f="${f}">Cambiar solo el ${esc(dia)}</button>` : ''}${adm() ? `<button class="btn" data-a="edit-mat" data-id="${esc(m.id)}">${reu ? 'Cambiar' : 'Editar'} todas las semanas</button>` : ''}`); },
+    modal(m.titulo, `<p class="muted">${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · ${m.ini}–${m.fin}${m.sala_id ? ' · ' + esc(L.nombreEspacio(m.sala_id)) : ''}</p>${reu ? `<p>Al cambiarla solo este día, la reunión de esa semana toma el <b>título</b> que escribas y sus <b>líneas</b> (detalle por horario); la reunión fija no se repite ese día.</p>` : ''}${adm() ? `<p><b>Quitar solo esta semana</b> la saca del ${esc(dia)}; las demás semanas siguen igual.<br><b>Terminar desde este día</b> la deja de hacer desde el ${esc(dia)} en adelante; las semanas anteriores la conservan.</p>` : ''}`,
+      `${adm() ? `<button class="btn danger" data-a="fija-quitar" data-id="${esc(m.id)}" data-f="${f}">Quitar solo esta semana</button><button class="btn danger" data-a="fija-fin" data-id="${esc(m.id)}" data-f="${f}">Terminar desde este día</button>` : ''}<span class="grow"></span>${reu ? `<button class="btn dark" data-a="fija-dia" data-id="${esc(m.id)}" data-f="${f}">Cambiar solo el ${esc(dia)}</button>` : ''}${adm() ? `<button class="btn" data-a="edit-mat" data-id="${esc(m.id)}" data-f="${f}">${reu ? 'Cambiar' : 'Editar'} todas las semanas</button>` : ''}`); },
   'fija-quitar': el => { const m = get('matriz', el.dataset.id), f = el.dataset.f; if (!m || !adm()) return; ultimo = { t: 'matriz', r: { ...m } };
     put('matriz', { ...m, sin: [...new Set([...L.sinFechas(m), f])].sort().join(',') }); cerrarModal(); toast(`Quitada solo el ${L.fechaCorta(f)}`, '', ['Deshacer', 'deshacer']); },
   'fin-mat': el => { const m = get('matriz', el.dataset.id); if (!m || !adm()) return; ultimo = { t: 'matriz', r: { ...m } };
@@ -1125,7 +1125,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); const h = a.getAttribute('href'); if (location.hash !== h) location.hash = h; else ruta();
 }, true);
 $('#dl-func').innerHTML = listaFunc();
-$('#brand').textContent = CFG.COLEGIO || 'SIG-UTP';
+$('#brand').textContent = CFG.COLEGIO || 'Gestión';
 { const g = document.querySelector('.tools a[href="#config"] .ic'); if (g) g.innerHTML = ic('gear'); } // engranaje también en la página servida por Apps Script
 if (!location.hash && inicioDoc() && !S.esDocente()) try { history.replaceState(null, "", "#mi-dia"); } catch { }
 ruta();

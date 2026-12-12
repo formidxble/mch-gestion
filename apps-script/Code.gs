@@ -1,8 +1,8 @@
 /**
- * SIG-UTP · Backend en Google Apps Script sobre una Google Sheet.
+ * Gestión (antes SIG-UTP) · Backend en Google Apps Script sobre una Google Sheet.
  * Seguridad: cada petición trae un ID token de Google; se verifica firma/audiencia con Google
  * y el correo debe estar en la hoja `usuarios` (rol admin | editor | lector).
- * La base de datos es la misma Hoja de Google "SIG-UTP Base de datos" (pestañas 01_… a 09_…), así que se puede editar
+ * La base de datos es la misma Hoja de Google "Gestión-BD" (pestañas 01_… a 09_…), así que se puede editar
  * desde la app, a mano en la hoja o con otras herramientas: los cambios hechos fuera de la app se detectan por la
  * fecha de modificación del archivo y las apps descargan todo de nuevo.
  * Instalación: ver README. Ejecuta `instalar()` una vez desde el editor.
@@ -136,7 +136,7 @@ function cambioExterno_(ss, props) {
  * Así Google identifica a cada persona con su cuenta institucional y no hace falta Google Cloud.
  */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index').setTitle('SIG-UTP · Colegio Marina de Chile')
+  return HtmlService.createHtmlOutputFromFile('index').setTitle('Gestión · Colegio Marina de Chile')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); // permite incrustarla en el Google Sites del colegio
 }

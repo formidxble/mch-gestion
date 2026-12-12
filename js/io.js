@@ -31,7 +31,7 @@ export async function importarArchivo(file) {
   if (names.some(n => HOJA_DE[n])) return importarUnificada(X, wb);
   if (names.filter(n => /^\d{1,2}$/.test(n.trim())).length >= 3) return importarSemanal(X, wb);
   if (names.some(n => mesDe(n) >= 0)) return importarCalendario(X, wb);
-  throw new Error('No reconozco el formato. Se esperaba la BD de horarios, las reservas de la app anterior, el Calendario Anual (hojas por mes), el Calendario Semanal (hojas 01, 02…) la base unificada de SIG-UTP o el listado de docentes/asistentes (.csv).');
+  throw new Error('No reconozco el formato. Se esperaba la BD de horarios, las reservas de la app anterior, el Calendario Anual (hojas por mes), el Calendario Semanal (hojas 01, 02…) la base unificada de Gestión o el listado de docentes/asistentes (.csv).');
 }
 // ---- Cumpleaños desde los listados de docentes / asistentes (CSV del Mineduc, separado por ";") ----
 // Minimización de datos: del listado solo se guarda el nombre, el día y el mes. El RUN y el año de nacimiento se descartan.
@@ -255,7 +255,7 @@ const ESQUEMA = {
 };
 const HOJA_DE = {}; for (const t in ESQUEMA) { HOJA_DE[ESQUEMA[t][0]] = t; HOJA_DE['SIG_' + t] = t; }
 const LEEME = [
-  ['SIG-UTP · BASE DE DATOS UNIFICADA'], [''],
+  ['GESTIÓN · BASE DE DATOS UNIFICADA'], [''],
   ['Este libro es la base de datos completa de la plataforma. Es el ÚNICO archivo que necesitas conservar.'],
   ['Para cargarlo: Ajustes → Base de datos → Actualizar / agregar a la base. Agrega las filas nuevas y actualiza las que tienen el mismo id; NO borra lo que ya está en la app.'],
   ['Para actualizarlo: Ajustes → Descargar base unificada (hazlo como respaldo cada cierto tiempo).'], [''],
@@ -336,7 +336,7 @@ function XLSX_escribir(X, vistas) {
     const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = cols.map(k => ({ wch: ANCHO[k] || 14 })); ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(aoa.length - 1, 0), c: cols.length - 1 } }) };
     X.utils.book_append_sheet(wb, ws, hoja); }
   for (const n of vistas.SheetNames) X.utils.book_append_sheet(wb, vistas.Sheets[n], 'VISTA_' + n);
-  X.writeFile(wb, `SIG-UTP_Base_Unificada_${new Date().toISOString().slice(0, 10)}.xlsx`, { compression: true });
+  X.writeFile(wb, `Gestion-BD_${new Date().toISOString().slice(0, 10)}.xlsx`, { compression: true });
 }
 export { EDIFICIOS };
 

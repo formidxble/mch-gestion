@@ -1,4 +1,4 @@
-// Configuración pública de SIG-UTP. Este archivo NO contiene secretos:
+// Configuración pública de Gestión (antes SIG-UTP). Este archivo NO contiene secretos:
 // ambos valores son identificadores públicos; la seguridad la aplica el backend.
 window.SIG_CONFIG = {
   // URL del despliegue de Apps Script (termina en /exec). Vacío = modo local (sin nube).
