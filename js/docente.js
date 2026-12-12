@@ -38,7 +38,7 @@ export function crear(c) {
   function actividadesDia(f, cursos) {
     const evs = L.eventosDe(f), mias = e => cursos.some(id => { const cu = get('cursos', id); return cu && L.eventoAfectaCurso(e, cu); });
     const lista = evs.map(e => ({ e, mia: mias(e) })).sort((x, y) => (y.mia ? 1 : 0) - (x.mia ? 1 : 0));
-    return lista.length ? `<ul class="dc-ev">${lista.map(({ e, mia }) => `<li class="${L.esEspecial(e) ? 'esp' : ''} ${mia ? 'mia' : ''}"><b>${esc(e.hora || (e.jornada === 'TARDE' ? 'Tarde' : e.jornada === 'MANANA' ? 'Mañana' : 'Todo el día'))}</b> ${esc(e.titulo)}${mia ? ' <span class="tag blue">tus cursos</span>' : ''}${e.espacio_id ? `<small>${esc(L.nombreEspacio(e.espacio_id))}</small>` : ''}</li>`).join('')}</ul>` : '<p class="muted sm">Sin actividades registradas.</p>';
+    return lista.length ? `<ul class="dc-ev">${lista.map(({ e, mia }) => `<li class="${L.esEspecial(e) ? 'esp' : ''} ${mia ? 'mia' : ''}"><b>${esc(e.hora || ({ TARDE: 'Tarde', MANANA: 'Mañana' }[L.jornadaEv(e)] || 'Todo el día'))}</b> ${esc(e.titulo)}${mia ? ' <span class="tag blue">tus cursos</span>' : ''}${e.espacio_id ? `<small>${esc(L.nombreEspacio(e.espacio_id))}</small>` : ''}</li>`).join('')}</ul>` : '<p class="muted sm">Sin actividades registradas.</p>';
   }
 
   // ---------- MI DÍA ----------

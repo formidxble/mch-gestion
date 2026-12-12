@@ -124,8 +124,7 @@ export function clasificar(t) {
   const n = norm(t), area = (AREA_KW.find(([, re]) => re.test(n)) || ['UTP'])[0];
   const h = /(\d{1,2})[:.](\d{2})\s*(?:[-–a]\s*(\d{1,2})[:.](\d{2}))?/.exec(t);
   const hora = h ? `${h[1].padStart(2, '0')}:${h[2]}` + (h[3] ? `-${h[3].padStart(2, '0')}:${h[4]}` : '') : '';
-  const jornada = hora ? jornadaDe(hora) : /tarde/.test(n) ? 'TARDE' : /manana/.test(n) ? 'MANANA' : 'AMBAS';
-  return { area, hora, jornada };
+  return { area, hora };
 }
 function importarCalendario(X, wb) {
   // Formato real: cada día ocupa 1–2 columnas; una fila de fechas y debajo una línea por evento.
@@ -134,7 +133,7 @@ function importarCalendario(X, wb) {
   const agregar = (f, texto) => { for (const linea of String(texto).split(/\r?\n/)) {
     const t = linea.replace(/\.{4,}/g, ' ').replace(/^[\s•·\-*]+/, '').replace(/\s+/g, ' ').trim(); if (t.length < 3 || !util(t) || /^notes?:?$/i.test(t)) continue;
     const key = f + '|' + norm(t); if (existentes.has(key)) continue; existentes.add(key);
-    nuevos.push({ id: uid('EV'), fecha: f, titulo: t.slice(0, 200), origen: 'Calendario anual', mensual: 'SI', cursos: '', espacio_id: '', responsable: '', detalle: '', ...clasificar(t) }); } };
+    nuevos.push({ id: uid('EV'), fecha: f, titulo: t.slice(0, 200), origen: 'Calendario anual', mensual: 'SI', cursos: '', espacio_id: '', detalle: '', ...clasificar(t) }); } };
   for (const name of wb.SheetNames) {
     const mi = mesDe(name); if (mi < 0) continue;
     const g = X.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null });
@@ -165,7 +164,7 @@ function sincronizarAnual(archivo) {
     const x = prev.find(e => !usados.has(e.id) && e.fecha === n.fecha && norm(e.titulo) === norm(n.titulo)) || prev.find(e => !usados.has(e.id) && e.fecha === n.fecha && mismoTitulo(e.titulo, n.titulo));
     if (x) { usados.add(x.id); if (x.titulo !== n.titulo) { cambios.push({ ...x, titulo: n.titulo }); renombrados++; } else iguales++; continue; }
     const sem = all('eventos').find(e => !enMensual(e) && !usados.has(e.id) && e.fecha === n.fecha && mismoTitulo(e.titulo, n.titulo)); // la misma actividad ya estaba en el semanal
-    n.seccion = seccionDe(n); n.area = ''; n.especial = '';
+    n.seccion = seccionDe(n); delete n.area;
     if (sem) { usados.add(sem.id); cambios.push(fusionar(n, sem)); borrar.push(sem.id); unidos++; } else { cambios.push(n); nuevos++; }
   }
   for (const e of prev) if (!usados.has(e.id)) {
@@ -220,8 +219,7 @@ function importarSemanal(X, wb) {
         if (!e.hora && e.nota.length === 1) { const h = horaDe(e.nota[0]); if (h) { e.hora = h[0]; e.nota = h[1] ? [h[1]] : []; } }
         let espacio_id = ''; if (e.nota.length === 1 && espacios.has(norm(e.nota[0]))) { espacio_id = espacios.get(norm(e.nota[0])); e.nota = []; }
         const key = fecha + '|' + norm(e.titulo); if (existentes.has(key)) continue; existentes.add(key);
-        const hr1 = e.hora || (e.nota.map(x => (horaDe(x) || [])[0]).find(Boolean) || '');
-        nuevos.push({ id: uid('EV'), fecha, titulo: e.titulo.slice(0, 200), hora: e.hora, jornada: hr1 ? jornadaDe(hr1) : 'AMBAS', area: '', origen: e.ext ? 'Reunión externa' : 'Calendario semanal', mensual: 'NO', seccion: e.ext ? 'EXTERNA' : 'ESTUDIANTES', cursos: '', espacio_id, responsable: '', detalle: e.nota.join('\n').slice(0, 1500) });
+        nuevos.push({ id: uid('EV'), fecha, titulo: e.titulo.slice(0, 200), hora: e.hora, origen: e.ext ? 'Reunión externa' : 'Calendario semanal', mensual: 'NO', seccion: e.ext ? 'EXTERNA' : 'ESTUDIANTES', cursos: '', espacio_id, responsable: '', detalle: e.nota.join('\n').slice(0, 1500) });
       }
     }
   }
@@ -241,7 +239,7 @@ function importarSemanal(X, wb) {
 // Una hoja por tabla, con las mismas columnas que la planilla de Google. Es el único archivo que hay que conservar.
 const ESQUEMA = {
   semanas: ['01_Semanas_Clases', ['id', 'inicio', 'fin', 'tipo', 'semestre', 'etiqueta']],
-  eventos: ['02_Eventos_Calendario', ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'especial', 'detalle', 'jornada', 'area', 'cursos', 'espacio_id', 'responsable', 'origen']],
+  eventos: ['02_Eventos_Calendario', ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'detalle', 'cursos', 'espacio_id', 'origen']],
   ausencias: ['03_Ausencias_Reemplazos', ['id', 'fecha', 'hasta', 'func_id', 'nombre', 'tipo', 'jornada', 'nota', 'cobertura']],
   funcionarios: ['04_Funcionarios', ['id', 'nombre', 'estamento', 'departamento', 'cargo', 'jefatura', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'email', 'cubre_ciclos']],
   espacios: ['05_Espacios_Edificios', ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado', 'reservable', 'orden', 'ubicacion']],
@@ -263,7 +261,7 @@ const LEEME = [
   ['Para actualizarlo: Ajustes → Descargar base unificada (hazlo como respaldo cada cierto tiempo).'], [''],
   ['HOJAS DE DATOS (se pueden editar en Excel respetando los encabezados):'],
   ['01_Semanas_Clases', 'Semanas lectivas. tipo = LECTIVA o RECESO (los recesos no cuentan en la numeración).'],
-  ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = INFO (información: plazos, feriados, cambios de horario; en rojo bajo la fecha), ESTUDIANTES, UTP, PIE, COLEGIO (convivencia, ACLE y dirección) o EXTERNA (siempre al final del día). Las columnas especial y area ya no se usan: al abrir la plataforma se traducen a la sección. En detalle, una línea "## E. Media" es una subsección (línea punteada) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. jornada = MANANA, TARDE o AMBAS. origen = de dónde vino.'],
+  ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = INFO (información: plazos, feriados, cambios de horario; en rojo bajo la fecha), ESTUDIANTES, UTP, PIE, COLEGIO (convivencia, ACLE y dirección) o EXTERNA (siempre al final del día). La jornada no se guarda: sale de la hora. En detalle, una línea "## E. Media" es una subsección (línea punteada) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. origen = de dónde vino.'],
   ['03_Ausencias_Reemplazos', 'Ausencias y quién cubre cada bloque (columna cobertura: la administra la app). Para agregar a mano basta con fecha (desde), hasta (vacío = un día), func_id (correo institucional o código F), jornada (mañana, tarde o ambas) y tipo (licencia, administrativo o medio administrativo): el resto se completa al abrir la plataforma.'],
   ['04_Funcionarios', 'Docentes y equipo PIE. No incluye RUT.'],
   ['05_Espacios_Edificios', 'edificio = ED_MATRIZ, ED_CICLO_MENOR, ED_PIE o ED_COMUNES.'],

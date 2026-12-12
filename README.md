@@ -134,7 +134,8 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
   hay marca de *nota especial* ni *área*: al abrir la plataforma (con permiso de edición) los eventos antiguos se traducen
   solos y se guardan así en la Hoja: nota especial → Información; títulos con «feriado» o «plazo» sin marca → Información;
   funcionarios por área (UTP → UTP, PIE → PIE, convivencia / ACLE / dirección → Colegio); externas → Externa; estudiantes
-  sigue igual. Las columnas `especial` y `area` quedan vacías. Dentro de cada sección, las actividades **sin horario van
+  sigue igual. Los eventos ya no guardan `especial`, `area`, `jornada` (sale de la hora del evento o de sus líneas) ni `responsable`:
+  la Hoja `02_Eventos_Calendario` queda con id, fecha, titulo, hora, mensual, seccion, detalle, cursos, espacio_id y origen. Dentro de cada sección, las actividades **sin horario van
   primero** y luego por hora.
 - **Hito vs. detalle:** un mismo evento se ve distinto según la vista. *SIMCE II° medio* es un bloque en el mensual y, en la
   semana, el PDF y el parte diario, despliega su `detalle`. En la ficha del evento, *Detalles* tiene filas de **hora · curso · actividad ·

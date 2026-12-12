@@ -176,7 +176,7 @@ export const choqueEspacio = (espacio, fecha, ini, fin, opt) => ocupacionEspacio
 const LIBRES = new Set(['NOLECT', 'AULAREC']); // horas en que una persona puede tomar otro curso
 const DIA3 = d => DIAS[d].slice(0, 3);
 /** Usos de una persona en una fecha y tramo distintos de su horario: reemplazos ya asignados, actividades permanentes,
- * reservas de espacios y eventos con responsable. Devuelve [{ id, txt }] (id = ficha de la persona o el texto). */
+ * reservas de espacios. Devuelve [{ id, txt }] (id = ficha de la persona o el texto). */
 /** Junta motivos iguales con horas seguidas o superpuestas en un solo tramo: [{ k, a, b }] → ["k (08:00–09:30)"]. */
 function juntarTramos(items) {
   const por = new Map(); for (const it of items) (por.get(it.k) || por.set(it.k, []).get(it.k)).push([it.a, it.b]);
@@ -192,7 +192,6 @@ export function usosDe(fecha, A, B, opt = {}) {
     for (const x of afectados(a, fecha)) if (x.cubre && tmin(x.b.ini) < B && tmin(x.b.fin) > A) out.push({ id: idPersona(x.cubre), k: `Ya cubre a ${nombreCorto(a.func_id || a.nombre)} en ${unidadBloque(x.b) || 'otro curso'}`, a: tmin(x.b.ini), b: tmin(x.b.fin) }); }
   for (const m of rutinaDe(fecha)) if (m.participantes_ids && tmin(m.ini) < B && tmin(m.fin) > A) for (const pid of String(m.participantes_ids).split(',')) out.push({ id: pid.trim(), k: m.titulo, a: tmin(m.ini), b: tmin(m.fin) });
   for (const r of all('reservas')) if (r.fecha === fecha && r.func_id && tmin(r.ini) < B && tmin(r.fin) > A) out.push({ id: r.func_id, k: `Reserva: ${r.actividad || r.asignatura || 'espacio'} ${r.curso_id || r.grupo || ''}`.replace(/\s+/g, ' ').trim(), a: tmin(r.ini), b: tmin(r.fin) });
-  for (const e of eventosDe(fecha)) if (e.responsable && /\d{1,2}:\d{2}/.test(e.hora || '')) { const [a, b] = rangoHoras(e); if (a < B && b > A) out.push({ id: idPersona(e.responsable), k: `Actividad: ${e.titulo}`, a, b }); }
   return out;
 }
 /** ¿Está ocupada la persona en ese tramo? Devuelve la lista de motivos (vacía si está libre).
@@ -285,7 +284,7 @@ export function candidatos(fecha, ini, fin, curso) {
   const d = dow(fecha), A = tmin(ini), B = tmin(fin), aus = ausenciasDe(fecha), cnt = conteoMes(fecha), dur = B - A;
   const fuera = new Set(aus.filter(a => enJornada(a.jornada, ini, fin)).map(a => a.func_id).filter(Boolean));
   const ocupados = new Set(); // ya asignados a cubrir en un tramo que se traslapa
-  // ocupados a esa hora: reemplazos ya asignados (en cualquier curso), actividades permanentes, reservas y eventos con responsable
+  // ocupados a esa hora: reemplazos ya asignados (en cualquier curso), actividades permanentes y reservas
   for (const u of usosDe(fecha, A, B)) ocupados.add(u.id);
   const por = {}, equipo = new Set(), ensena = new Set(), liberado = new Set();
   const esEl = esUnidadElectivo(curso), uni = b => esEl ? electivoDe(b) === curso : (b.curso_id === curso && !electivoDe(b));
@@ -339,14 +338,14 @@ export function resumenDia(fecha) {
 export function eventosDe(fecha) {
   // primero las actividades sin horario, luego por hora de inicio
   const t = e => e.hora ? tmin(e.hora) : -1, o = { MANANA: 0, AMBAS: 1, TARDE: 2 };
-  return all('eventos').filter(e => e.fecha === fecha).sort((a, b) => (t(a) - t(b)) || (o[a.jornada] - o[b.jornada]) || String(a.titulo).localeCompare(String(b.titulo)));
+  return all('eventos').filter(e => e.fecha === fecha).sort((a, b) => (t(a) - t(b)) || (o[jornadaEv(a)] - o[jornadaEv(b)]) || String(a.titulo).localeCompare(String(b.titulo)));
 }
 export function eventoAfectaCurso(e, curso) {
   const t = norm(e.cursos); if (!t) return false;
   if (/\btod[oa]s\b/.test(t) && !/\btodos los \d/.test(t)) return true;
   return t.includes(norm(curso.id)) || t.includes(norm(curso.ciclo)) || (curso.corto && t.split(/[,;/]/).some(x => x.trim() === norm(curso.corto)));
 }
-export function rangoHoras(e) { // "09:00-10:30" -> [min,min] o jornada completa
+export function rangoHoras(e) { // "09:00-10:30" -> [min,min]; sin hora: la jornada indicada o el día completo
   const m = /(\d{1,2}:\d{2})\s*[-–a]\s*(\d{1,2}:\d{2})/.exec(e.hora || '');
   if (m) return [tmin(m[1]), tmin(m[2])];
   const u = /(\d{1,2}:\d{2})/.exec(e.hora || ''); if (u) return [tmin(u[1]), tmin(u[1]) + 60];
@@ -359,7 +358,7 @@ const conHora = h => /\d{1,2}:\d{2}/.test(h || '');
 /** Espacios que ocupa un evento: el de su ficha (eventos antiguos) y el lugar de cada línea del detalle, con el horario
  * de la línea o, si no tiene, el del evento. [{ id, a, b, t: con horario explícito }] */
 export function usosEspacio(e) {
-  const out = [], add = (id, hora) => { if (!id) return; const [a, b] = rangoHoras({ hora: conHora(hora) ? hora : e.hora, jornada: e.jornada }); if (!out.some(u => u.id === id && u.a === a && u.b === b)) out.push({ id, a, b, t: conHora(hora) || conHora(e.hora) }); };
+  const out = [], add = (id, hora) => { if (!id) return; const [a, b] = rangoHoras({ hora: conHora(hora) ? hora : e.hora }); if (!out.some(u => u.id === id && u.a === a && u.b === b)) out.push({ id, a, b, t: conHora(hora) || conHora(e.hora) }); };
   add(e.espacio_id, '');
   if (e.detalle) for (const i of parseDetalle(e.detalle)) if (i.sub === undefined && i.lugar) add(espacioDeTexto(i.lugar), i.hora);
   return out;
@@ -373,14 +372,19 @@ export function cursosEvento(e, sinTitulo) {
 }
 const RE_EVAL = /\b(evaluacion(es)?|pruebas?|control(es)?|ensayos?|simce|paes|examen(es)?|disertacion(es)?|interrogacion(es)?)\b/;
 export const esEvaluacion = e => RE_EVAL.test(norm(e.titulo)) && !/evaluacion docente|calendario (de )?ev/.test(norm(e.titulo));
-/** Al guardar un evento: los cursos salen de las líneas del detalle y la jornada del horario (del evento o de sus líneas).
- * Sin área ni «nota especial» (ahora es la sección) ni espacio de ficha (el lugar va en cada línea). */
+/** Jornada de un evento, calculada de su horario o del de sus líneas (no se guarda): MANANA, TARDE o AMBAS. */
+export function jornadaEv(e) {
+  const rs = [e.hora, ...(e.detalle ? parseDetalle(e.detalle).filter(i => i.sub === undefined).map(i => i.hora) : [])].filter(conHora).map(h => rangoHoras({ hora: String(h).replace('.', ':') }));
+  return !rs.length ? 'AMBAS' : rs.every(([, b]) => b <= 840) ? 'MANANA' : rs.every(([a]) => a >= 840) ? 'TARDE' : 'AMBAS';
+}
+/** Columnas que los eventos ya no usan: la jornada sale de la hora; área y «nota especial» son la sección; el responsable se quitó. */
+export const EV_SIN = ['jornada', 'responsable', 'area', 'especial'];
+const sinCols = o => { const r = { ...o }; for (const k of EV_SIN) delete r[k]; return r; };
+/** Al guardar un evento: los cursos salen de las líneas del detalle; sin espacio de ficha (el lugar va en cada línea). */
 export function completarEvento(o) {
   const it = parseDetalle(o.detalle).filter(i => i.sub === undefined);
   const cursos = [...new Set(it.map(i => String(i.curso || '').trim()).filter(Boolean))].join(', ');
-  const rs = [o.hora, ...it.map(i => i.hora)].filter(conHora).map(h => rangoHoras({ hora: String(h).replace('.', ':') }));
-  const jornada = !rs.length ? 'AMBAS' : rs.every(([, b]) => b <= 840) ? 'MANANA' : rs.every(([a]) => a >= 840) ? 'TARDE' : 'AMBAS';
-  return { ...o, cursos, jornada, espacio_id: '', area: '', especial: '' };
+  return { ...sinCols(o), cursos, espacio_id: '' };
 }
 /** Choques de un evento con espacios ocupados (otros eventos, actividades fijas, clases y reservas) (RF-4.3). */
 export function colisiones(e) {
@@ -512,9 +516,9 @@ export function paresDuplicados() {
 /** Une un par: queda el hito del mensual (con su título) y recibe la hora, el detalle y los datos de la actividad semanal. */
 export function fusionar(a, b) {
   const hora = a.hora || b.hora || '', lineas = [...new Set([a.detalle, b.detalle].filter(Boolean).flatMap(n => String(n).split('\n')))];
-  return { ...a, mensual: 'SI', hora, jornada: hora ? jornadaDe(hora) : (a.jornada !== 'AMBAS' ? a.jornada : b.jornada || 'AMBAS'), detalle: lineas.join('\n'),
-    espacio_id: a.espacio_id || b.espacio_id || '', cursos: a.cursos || b.cursos || '', responsable: a.responsable || b.responsable || '',
-    area: '', especial: '', seccion: esEspecial(a) || esEspecial(b) ? 'INFO' : seccionDe(b), origen: 'Calendario anual + semanal' };
+  return { ...sinCols(a), mensual: 'SI', hora, detalle: lineas.join('\n'),
+    espacio_id: a.espacio_id || b.espacio_id || '', cursos: a.cursos || b.cursos || '',
+    seccion: esEspecial(a) || esEspecial(b) ? 'INFO' : seccionDe(b), origen: 'Calendario anual + semanal' };
 }
 
 // ---------- secciones de las actividades (calendario mensual y Semana) ----------

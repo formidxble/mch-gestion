@@ -104,7 +104,7 @@ function vHoy() {
   const f = ui.fecha, r0 = L.resumenDia(f), w = L.semanaDe(f), sin = r0.afectados - r0.cubiertos, p = r0.afectados ? r0.cubiertos / r0.afectados : 1;
   // En «Ausencias y cobertura» solo quienes dejan clases ese día; los demás (asistentes, docentes sin horas lectivas ese día) van a «Actividades del día».
   const sinHoras = r0.aus.filter(a => !L.afectados({ ...a, jornada: 'AMBAS' }, f).length), r = { ...r0, aus: r0.aus.filter(a => !sinHoras.includes(a)) };
-  const ev = j => r.eventos.filter(e => j === 'M' ? e.jornada !== 'TARDE' : e.jornada === 'TARDE').sort((a, b) => L.ordenSec(a) - L.ordenSec(b)); // información primero, externas al final
+  const ev = j => r.eventos.filter(e => j === 'M' ? L.jornadaEv(e) !== 'TARDE' : L.jornadaEv(e) === 'TARDE').sort((a, b) => L.ordenSec(a) - L.ordenSec(b)); // información primero, externas al final
   const evl = l => l.length ? l.map(e => evChip(e)).join('') : '<p class="muted sm">Sin actividades.</p>';
   return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? (n => `<button class="btn ${n ? 'pend-on' : ''}" data-a="pendientes">${ic(n ? 'alert' : 'check')} Acciones pendientes${n ? ` <i class="pend-n">${n}</i>` : ''}</button>`)(pendientes().length) + `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
     `<div class="grid3">
@@ -984,7 +984,7 @@ const A = {
   'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { cerrarModal(); ui.fecha = el.dataset.f; location.hash = '#hoy'; },
   'ir-aus': () => { if (irAus) { ui.fecha = L.proximoHabil(irAus); location.hash = '#hoy'; } },
   'nueva-susp': () => mSusp(), 'edit-susp': el => mSusp(el.dataset.id),
-  'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.j ? { jornada: el.dataset.j } : {}), ...(el.dataset.s ? { seccion: el.dataset.s === 'FUNCIONARIOS' ? 'UTP' : el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
+  'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.s ? { seccion: el.dataset.s === 'FUNCIONARIOS' ? 'UTP' : el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
   'edit-mat': el => adm() ? mCrud('matriz', el.dataset.id) : null, pendientes: () => mPendientes(),
   'pend-rev': el => { cerrarModal(); ui.revG = el.dataset.g; ui.revS = ''; ui.revN = 0; location.hash = '#revision'; }, 'mat-fin': () => { ui.matFin = !ui.matFin; },
   'cambiar-fija': el => { const m = get('matriz', el.dataset.id), f = el.dataset.f; if (!m || !ed()) return;
@@ -1000,7 +1000,7 @@ const A = {
     if (m.desde && hasta < m.desde) { del('matriz', m.id); cerrarModal(); return toast('No alcanzó a hacerse: eliminada', '', ['Deshacer', 'deshacer']); }
     put('matriz', { ...m, hasta, sin: L.sinFechas(m).filter(x => x <= hasta).join(',') }); cerrarModal(); toast(`Deja de hacerse desde el ${L.fechaCorta(d)}; las semanas anteriores la siguen mostrando`, 'ok', ['Deshacer', 'deshacer']); },
   'fija-dia': el => { const m = get('matriz', el.dataset.id); if (!m) return; cerrarModal();
-    mEvento('', { fecha: el.dataset.f, titulo: m.titulo, hora: `${m.ini}-${m.fin}`, jornada: L.jornadaDe(m.ini), seccion: L.tipoReunion(m) === 'PIE' ? 'PIE' : 'UTP', mensual: 'NO', espacio_id: m.sala_id || '', origen: L.origenFija(m) }); }, 'edit-esp': el => mCrud('espacios', el.dataset.id), 'ver-esp': el => mEspacio(el.dataset.id), crud: el => mCrud(el.dataset.t, el.dataset.id),
+    mEvento('', { fecha: el.dataset.f, titulo: m.titulo, hora: `${m.ini}-${m.fin}`, seccion: L.tipoReunion(m) === 'PIE' ? 'PIE' : 'UTP', mensual: 'NO', espacio_id: m.sala_id || '', origen: L.origenFija(m) }); }, 'edit-esp': el => mCrud('espacios', el.dataset.id), 'ver-esp': el => mEspacio(el.dataset.id), crud: el => mCrud(el.dataset.t, el.dataset.id),
   'edit-blq': el => mBloque(el.dataset.id), 'nuevo-blq': el => { const r = L.BLOQUES.find(x => x.c === el.dataset.c); mBloque('', { dia: +el.dataset.d, ini: r.i, fin: r.f, ...(ui.hTab === 'curso' ? { curso_id: ui.curso, sala_id: (get('cursos', ui.curso) || {}).sala_id } : { func_id: ui.func }) }); },
   guardar: el => guardar(el.dataset.f), borrar: el => borrar(el, el.dataset.f),
   duplicar: () => { const f = $('[data-form=ev]'); syncDet(f); const o = leerForm(f); put('eventos', L.completarEvento({ ...o, id: S.uid('EV'), fecha: L.addDias(o.fecha, 7) })); cerrarModal(); toast(`Duplicado al ${L.fechaCorta(L.addDias(o.fecha, 7))}`, 'ok'); },
@@ -1069,8 +1069,6 @@ document.addEventListener('input', e => {
     if (el.name === 'hasta') { if (de && ha.value >= de) di.value = diasEntre(de, ha.value); }
     else if (de && (el.name === 'dias' ? +di.value >= 1 : +di.value >= 1)) ha.value = L.addDias(de, Math.min(366, +di.value) - 1);
   }
-  if (el.name === 'hora' && el.closest('[data-form=ev]')) { // el horario define la jornada (desde 14:00 = tarde)
-    const m = /^\s*(\d{1,2})[:.](\d{2})/.exec(el.value), r = m && el.closest('form').querySelector(`[name=jornada][value=${+m[1] * 60 + +m[2] < 840 ? 'MANANA' : 'TARDE'}]`); if (r) r.checked = true; }
 });
 document.addEventListener('focusout', e => { if (pendFondo) setTimeout(() => pedir(true), 50); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.form; if (f === 'otro') A['ok-otro'](); else if (f) guardar(f); });
