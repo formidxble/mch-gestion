@@ -106,7 +106,7 @@ function vHoy() {
   const sinHoras = r0.aus.filter(a => !L.afectados({ ...a, jornada: 'AMBAS' }, f).length), r = { ...r0, aus: r0.aus.filter(a => !sinHoras.includes(a)) };
   const ev = j => r.eventos.filter(e => j === 'M' ? e.jornada !== 'TARDE' : e.jornada === 'TARDE');
   const evl = l => l.length ? l.map(e => evChip(e)).join('') : '<p class="muted sm">Sin actividades.</p>';
-  return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
+  return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? (n => `<button class="btn ${n ? 'pend-on' : ''}" data-a="pendientes">${ic(n ? 'alert' : 'check')} Acciones pendientes${n ? ` <i class="pend-n">${n}</i>` : ''}</button>`)(pendientes().length) + `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
     `<div class="grid3">
       <div class="card kpi"><div class="kh"><span class="avatar pink">${ic('user')}</span><span>Ausencias<br> con clases</span></div><div class="big">${r.aus.length}</div><div class="kf">${r.aus.length ? esc(r.aus.slice(0, 3).map(a => L.nombreCorto(nc(nomAus(a)) || a.nombre)).join(', ')) + (r.aus.length > 3 ? '…' : '') : 'Dotación completa'}</div></div>
       <div class="card kpi"><div class="kh"><span class="avatar ${sin ? 'amber' : 'green'}">${ic(sin ? 'alert' : 'check')}</span><span>Bloques<br> sin cubrir</span></div><div class="big">${sin}<sup class="${sin ? 'dn' : 'up'}">${r.cubiertos}/${r.afectados} cubiertos</sup></div><div class="bar"><i class="${sin ? 'pink' : 'green'}" style="width:${Math.round(p * 100)}%"></i></div></div>
@@ -457,6 +457,35 @@ let toquesEscudo = [];
 // ============ SOLICITUDES DE PERMISO (desde la vista docente) ============
 const solPend = () => all('solicitudes').filter(x => x.estado === 'PENDIENTE').sort((a, b) => a.fecha.localeCompare(b.fecha));
 const perSol = x => `${L.fechaCorta(x.fecha)}${x.hasta && x.hasta !== x.fecha ? ' al ' + L.fechaCorta(x.hasta) : ''}${x.tipo === 'ADMIN_MEDIO' ? (x.jornada === 'TARDE' ? ' · tarde' : ' · mañana') : ''}`;
+// ============ ACCIONES PENDIENTES (Hoy) ============
+/** Lo que la app detecta y alguien del equipo debería resolver: reemplazos sin cubrir, solicitudes, choques de espacio y datos. */
+function pendientes() {
+  const h = L.hoy(), out = [], add = (g, k, txt, det, a) => out.push({ g, k, txt, det, a });
+  // 1. reemplazos sin cubrir: próximos 10 días hábiles
+  let f = L.proximoHabil(h);
+  for (let i = 0; i < 10; i++, f = L.proximoHabil(L.addDias(f, 1))) {
+    const r = L.resumenDia(f), sin = r.afectados - r.cubiertos; if (!sin) continue;
+    const quien = r.aus.filter(a => L.afectados(a, f).some(x => !x.cubre)).map(a => L.nombreCorto(nc(nomAus(a)) || a.nombre));
+    add('Reemplazos sin cubrir', 'r', `${L.DIAS[L.dow(f)]} ${L.fechaCorta(f)}: ${sin} bloque${sin > 1 ? 's' : ''} sin cubrir`, quien.join(', '), `data-a="ir-dia" data-f="${f}"`);
+  }
+  // 2. solicitudes de permiso por responder
+  for (const x of solPend()) add('Solicitudes por responder', 's', `${nc(x.func_id || x.nombre)} · ${L.SOL_TIPOS[x.tipo] || 'Solicitud'}`, x.fecha ? L.fechaCorta(x.fecha) : '', `data-a="ver-sol" data-id="${esc(x.id)}"`);
+  // 3. actividades de las próximas dos semanas que chocan en un espacio
+  const fin = L.addDias(h, 14);
+  for (const e of all('eventos')) if (e.espacio_id && e.fecha >= h && e.fecha <= fin) { const c = L.colisiones(e); if (c.length) add('Choques de espacio', 'c', `${L.fechaCorta(e.fecha)} · ${e.titulo} (${L.nombreEspacio(e.espacio_id)})`, c.slice(0, 2).join(' · ') + (c.length > 2 ? ' …' : ''), `data-a="edit-ev" data-id="${esc(e.id)}"`); }
+  // 4. datos: personas sin correo (no pueden entrar) y lo demás del modo revisión, agrupado
+  const ign = revIgn(), rev = L.revisarDatos().filter(x => !ign.has(x.k));
+  const sinCorreo = rev.filter(x => /sin correo institucional/.test(x.txt));
+  if (sinCorreo.length) add('Datos por completar', 'm', `${sinCorreo.length} funcionario${sinCorreo.length > 1 ? 's' : ''} sin correo: no pueden entrar a la plataforma`, sinCorreo.slice(0, 4).map(x => x.txt.split(':')[0]).join(', ') + (sinCorreo.length > 4 ? '…' : ''), `data-a="pend-rev" data-g="${esc(sinCorreo[0].g)}"`);
+  const grupos = {}; for (const x of rev) if (x.sev !== 'info' && !sinCorreo.includes(x)) (grupos[x.g] = grupos[x.g] || []).push(x);
+  for (const [g, l] of Object.entries(grupos)) { const e = l.filter(x => x.sev === 'error').length;
+    add('Datos por revisar', 'd', `${g}: ${l.length} por revisar${e ? ` (${e} error${e > 1 ? 'es' : ''})` : ''}`, l.slice(0, 2).map(x => x.txt).join(' · '), `data-a="pend-rev" data-g="${esc(g)}"`); }
+  return out;
+}
+function mPendientes() {
+  const l = pendientes(), gs = [...new Set(l.map(x => x.g))];
+  modal('Acciones pendientes', l.length ? gs.map(g => `<h4 class="pend-g">${esc(g)} <span class="tag gray">${l.filter(x => x.g === g).length}</span></h4><ul class="pend-l">${l.filter(x => x.g === g).map(x => `<li><button class="pend-it k-${x.k}" ${x.a}><b>${esc(x.txt)}</b>${x.det ? `<small>${esc(x.det)}</small>` : ''}</button></li>`).join('')}</ul>`).join('') : '<p>✓ No hay nada pendiente.</p>', '');
+}
 function cardSolicitudes() {
   const l = ed() ? solPend() : []; if (!l.length) return '';
   return `<div class="card sol-card"><div class="ch"><h3>${ic('inbox')} Solicitudes de permiso <span class="tag amber">${l.length}</span></h3></div>${l.map(x => `<button class="sol-it" data-a="ver-sol" data-id="${esc(x.id)}"><b>${esc(nc(x.func_id || x.nombre))}</b><span>${esc(L.SOL_TIPOS[x.tipo] || x.tipo)} · ${esc(perSol(x))}</span><small>${Object.keys(L.materiales(x)).length} bloque(s) con material</small>${ic('right')}</button>`).join('')}</div>`;
@@ -943,11 +972,12 @@ const A = {
   pdf: () => { toast('Generando PDF…'); import('./pdf.js').then(m => m.pdfSemana(lunes())).then(n => toast('PDF descargado: ' + n, 'ok')).catch(e => toast(e.message || 'No se pudo generar el PDF', 'err')); },
   cerrar: cerrarModal, 'cerrar-ovl': (el, e) => { if (e.target === el) cerrarModal(); },
   fecha: el => { ui.fecha = L.addDias(ui.fecha, +el.dataset.n); if (Math.abs(+el.dataset.n) === 1) { const s = Math.sign(+el.dataset.n); while (L.dow(ui.fecha) > 5) ui.fecha = L.addDias(ui.fecha, s); } ui.sabDia = 0; },
-  'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { ui.fecha = el.dataset.f; location.hash = '#hoy'; },
+  'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { cerrarModal(); ui.fecha = el.dataset.f; location.hash = '#hoy'; },
   'ir-aus': () => { if (irAus) { ui.fecha = L.proximoHabil(irAus); location.hash = '#hoy'; } },
   'nueva-susp': () => mSusp(), 'edit-susp': el => mSusp(el.dataset.id),
   'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.j ? { jornada: el.dataset.j } : {}), ...(el.dataset.s ? { seccion: el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
-  'edit-mat': el => adm() ? mCrud('matriz', el.dataset.id) : null, 'mat-fin': () => { ui.matFin = !ui.matFin; },
+  'edit-mat': el => adm() ? mCrud('matriz', el.dataset.id) : null, pendientes: () => mPendientes(),
+  'pend-rev': el => { cerrarModal(); ui.revG = el.dataset.g; ui.revS = ''; ui.revN = 0; location.hash = '#revision'; }, 'mat-fin': () => { ui.matFin = !ui.matFin; },
   'cambiar-fija': el => { const m = get('matriz', el.dataset.id), f = el.dataset.f; if (!m || !ed()) return;
     const reu = m.categoria === 'REUNION_FIJA', dia = `${L.DIAS[L.dow(f)].toLowerCase()} ${L.fechaCorta(f)}`;
     modal(m.titulo, `<p class="muted">${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · ${m.ini}–${m.fin}${m.sala_id ? ' · ' + esc(L.nombreEspacio(m.sala_id)) : ''}</p>${reu ? `<p>Al cambiarla solo este día, la reunión de esa semana toma el <b>título</b> que escribas y sus <b>líneas</b> (detalle por horario); la reunión fija no se repite ese día.</p>` : ''}${adm() ? `<p><b>Quitar solo esta semana</b> la saca del ${esc(dia)}; las demás semanas siguen igual. Para que deje de hacerse, usa <b>${reu ? 'Cambiar' : 'Editar'} todas las semanas</b> → Eliminar.</p>` : ''}`,

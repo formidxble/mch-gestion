@@ -111,6 +111,9 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
     Para cambiar cualquier reunión fija solo un día, tócala en la Semana → *Cambiar solo el …*: se abre un evento con su título,
     horario y sala para editar el título y agregar líneas (queda vinculado en `origen` = `Reunión fija · <id>`). *Cambiar todas las
     semanas* (solo administración) edita la matriz fija. Dentro de las burbujas fijas el título no repite el nombre de la burbuja.
+  - *Acciones pendientes (Hoy, equipo):* botón con lo que hay que resolver: reemplazos sin cubrir de los próximos 10 días hábiles,
+    solicitudes por responder, actividades de las próximas dos semanas que chocan en un espacio, docentes/PIE sin correo (no pueden
+    entrar) y los avisos del modo revisión agrupados. Cada ítem lleva al lugar donde se corrige.
   - *Correo en vez de código:* en la planilla, donde va una persona (`func_id` de ausencias, bloques y cumpleaños, `participantes_ids`
     de la matriz, `func_id` de `usuarios`) se puede escribir su correo institucional; al abrir la plataforma el servidor lo cambia por el
     código de la ficha (F01…), buscándolo en la columna `email` de 04_Funcionarios. Un correo que no está en la nómina queda como error
