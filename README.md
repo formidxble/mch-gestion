@@ -130,7 +130,9 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
     desde ese día y las semanas anteriores la conservan). *Eliminar* desde ahí propone ese mismo día como fecha. En
     *Actividades permanentes*, *Eliminar* (con hoy como fecha propuesta) pregunta: *Desde esa fecha en adelante*
     (queda con `hasta` y las semanas anteriores la siguen mostrando) o *Todas las semanas* (se borra también hacia atrás). Las
-    que ya terminaron se ven con el botón *Terminadas*. Necesita el Apps Script republicado (columnas nuevas de la matriz).
+    que ya terminaron siguen en la lista de *Actividades permanentes*, en gris y con «Terminó …» (*Solo vigentes* las oculta); en
+    Semana y Calendario aparecen solo hasta su término. *Horario semanal* muestra la matriz como horario de lunes a viernes (cada
+    actividad en su franja, coloreada por categoría; las que se cruzan se reparten el ancho y el día se ensancha si hace falta). Necesita el Apps Script republicado (columnas nuevas de la matriz).
   - *Talleres y reforzamientos:* al final del día, en dos sub-filas (reforzamiento, violeta; talleres, celeste) alineadas entre días.
   Las barras de sección son finas y discretas; mandan los días de la semana. Ya no hay franja de foco / consejo /
   reunión lineal. Los talleres se nombran sin la palabra "Taller" ("Ajedrez - 2° ciclo").

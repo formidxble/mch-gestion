@@ -140,7 +140,7 @@ const detalleHTML = d => { const it = L.parseDetalle(d); return it.length ? `<di
 const horaEnTitulo = e => !!e.hora && String(e.titulo).replace('.', ':').includes(String(e.hora).slice(0, 5)); // "11:40 Carta de amor": no repetir la hora
 // En la semana la primera línea muestra solo la hora propia del evento (nunca una deducida del detalle: cada curso tiene la suya).
 const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}" ${e.detalle ? `title="${esc(L.parseDetalle(e.detalle).map(i => i.sub !== undefined ? '— ' + i.sub : [i.hora, L.textoItem(i)].filter(Boolean).join(' ')).join('\n').slice(0, 400))}"` : ''}>${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b></div>`
-  : `<div class="ev k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b>${L.enMensual(e) ? '<i class="tag mes" title="También aparece en el calendario mensual">mensual</i>' : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${!e.detalle && (e.cursos || e.espacio_id) ? `<small>${esc([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · '))}</small>` : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
+  : `<div class="ev k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b>${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${!e.detalle && (e.cursos || e.espacio_id) ? `<small>${esc([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · '))}</small>` : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
 // Burbuja que agrupa varias líneas de un mismo tipo en un día (notas, cumpleaños, reforzamiento, talleres, reuniones, externas).
 const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}"><b class="gt">${titulo}</b>${lineas.join('')}</div>` : '';
 const linEv = e => `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${detalleHTML(e.detalle)}</div>`;
@@ -390,16 +390,40 @@ const SECS = [['hor', 'Horarios', 'grid'], ['esp', 'Espacios', 'pin'], ['mat', '
 const secTabs = () => `<div class="pills sec">${SECS.map(([k, n, i]) => `<button class="pill ${ui.hSec === k ? 'on' : ''}" data-a="hsec" data-v="${k}">${ic(i)} ${n}</button>`).join('')}</div>`;
 function vHorarios() { return ({ esp: vEsp, mat: vMat, lic: vLic }[ui.hSec] || vHor)(); }
 
-/** Matriz de actividades permanentes: lo que se repite cada semana (talleres, reforzamientos, reuniones fijas). */
+/** Matriz de actividades permanentes: lo que se repite cada semana (talleres, reforzamientos, reuniones fijas).
+ * Las terminadas siguen en la lista (en gris, «Terminó …»); en Semana y Calendario solo salen hasta su término. Dos vistas: lista por día u horario semanal. */
 function vMat() {
-  const h = L.hoy(), term = m => !!m.hasta && m.hasta < h, nFin = all('matriz').filter(term).length;
-  const base = all('matriz').filter(m => ui.matFin ? term(m) : !term(m)), cats = Object.entries(L.MATRIZ_CAT), ms = base.filter(m => !ui.matCat || m.categoria === ui.matCat);
-  const vig = m => [m.desde && m.desde > h ? `Desde ${L.fechaCorta(m.desde)}` : '', m.hasta ? `Hasta ${L.fechaCorta(m.hasta)}` : '', L.sinFechas(m).filter(x => x >= L.lunesDe(h)).length ? `No se hace: ${L.sinFechas(m).filter(x => x >= L.lunesDe(h)).map(L.fechaCorta).join(', ')}` : ''].filter(Boolean).join(' · ');
-  const col = d => { const l = ms.filter(m => +m.dia === d).sort((a, b) => L.tmin(a.ini) - L.tmin(b.ini));
-    return `<div class="mat-col"><div class="mat-h"><b>${L.DIAS[d]}</b>${adm() ? `<button class="ibtn sm" data-a="nueva-mat" data-d="${d}" data-c="${esc(ui.matCat || 'TALLER_ACLE')}" aria-label="Agregar actividad el ${L.DIAS[d]}">${ic('plus')}</button>` : ''}</div>${l.map(m => `<div class="mat-it k-${kRut(m)}" ${adm() ? `data-a="edit-mat" data-id="${m.id}"` : ''}><small>${m.ini}–${m.fin}</small><b>${esc(m.titulo)}</b>${m.sala_id || m.grupo ? `<small>${esc([L.nombreEspacio(m.sala_id), m.grupo].filter(Boolean).join(' · '))}</small>` : ''}${vig(m) ? `<small class="mat-vig">${esc(vig(m))}</small>` : ''}</div>`).join('') || '<p class="muted sm">—</p>'}</div>`; };
-  return head('Actividades permanentes', ui.matFin ? 'Actividades que ya terminaron: siguen apareciendo en las semanas en que se hicieron' : 'Matriz semanal fija: se repite cada semana de clases (no en feriados ni recesos)', adm() ? `<button class="btn dark" data-a="nueva-mat" data-d="1" data-c="${esc(ui.matCat || 'TALLER_ACLE')}">${ic('plus')} Nueva actividad</button>` : '') + secTabs() +
-    `<div class="pills scroll"><button class="pill sm ${ui.matCat ? '' : 'on'}" data-a="mat-cat" data-v="">Todas<i>${base.length}</i></button>${cats.map(([k, n]) => `<button class="pill sm ${ui.matCat === k ? 'on' : ''}" data-a="mat-cat" data-v="${k}"><span class="dot k-${kRut({ categoria: k })}"></span>${n}<i>${base.filter(m => m.categoria === k).length}</i></button>`).join('')}${nFin || ui.matFin ? `<span class="sep"></span><button class="pill sm ${ui.matFin ? 'on' : ''}" data-a="mat-fin">Terminadas<i>${nFin}</i></button>` : ''}</div>
-     <div class="matg">${[1, 2, 3, 4, 5].map(col).join('')}</div>${adm() ? '<p class="muted sm">Toca una actividad para editarla o eliminarla.</p>' : ''}`;
+  const h = L.hoy(), term = m => !!m.hasta && m.hasta < h, nFin = all('matriz').filter(term).length, grid = ui.matVista === 'grid';
+  const base = all('matriz').filter(m => !ui.matSoloVig || !term(m)), cats = Object.entries(L.MATRIZ_CAT), ms = base.filter(m => !ui.matCat || m.categoria === ui.matCat);
+  const vig = m => term(m) ? `Terminó ${L.fechaCorta(m.hasta)}` : [m.desde && m.desde > h ? `Desde ${L.fechaCorta(m.desde)}` : '', m.hasta ? `Hasta ${L.fechaCorta(m.hasta)}` : '', L.sinFechas(m).filter(x => x >= L.lunesDe(h)).length ? `No se hace: ${L.sinFechas(m).filter(x => x >= L.lunesDe(h)).map(L.fechaCorta).join(', ')}` : ''].filter(Boolean).join(' · ');
+  const edit = m => adm() ? `data-a="edit-mat" data-id="${m.id}"` : '', lugar = m => [L.nombreEspacio(m.sala_id), m.grupo].filter(Boolean).join(' · ');
+  const orden = l => l.sort((a, b) => term(a) - term(b) || L.tmin(a.ini) - L.tmin(b.ini));
+  const col = d => { const l = orden(ms.filter(m => +m.dia === d));
+    return `<div class="mat-col"><div class="mat-h"><b>${L.DIAS[d]}</b>${adm() ? `<button class="ibtn sm" data-a="nueva-mat" data-d="${d}" data-c="${esc(ui.matCat || 'TALLER_ACLE')}" aria-label="Agregar actividad el ${L.DIAS[d]}">${ic('plus')}</button>` : ''}</div>${l.map(m => `<div class="mat-it k-${kRut(m)} ${term(m) ? 'fin' : ''}" ${edit(m)}><small>${m.ini}–${m.fin}</small><b>${esc(m.titulo)}</b>${lugar(m) ? `<small>${esc(lugar(m))}</small>` : ''}${vig(m) ? `<small class="mat-vig">${esc(vig(m))}</small>` : ''}</div>`).join('') || '<p class="muted sm">—</p>'}</div>`; };
+  // Horario semanal: cada actividad en su franja; las que se cruzan se reparten el ancho de la columna.
+  const horario = () => {
+    const ppm = 1.25, ini = ms.length ? Math.min(...ms.map(m => L.tmin(m.ini))) : 480, fin = ms.length ? Math.max(...ms.map(m => Math.max(L.tmin(m.fin), L.tmin(m.ini) + 30))) : 1080;
+    const A = Math.floor(Math.min(ini, 480) / 60) * 60, B = Math.ceil(Math.max(fin, 1020) / 60) * 60, alto = (B - A) * ppm, hh = n => String(n).padStart(2, '0');
+    const lay = d => {
+      const l = ms.filter(m => +m.dia === d).map(m => ({ m, a: L.tmin(m.ini), b: Math.max(L.tmin(m.fin), L.tmin(m.ini) + 20) })).sort((x, y) => x.a - y.a || y.b - x.b);
+      // Grupos de actividades que se cruzan; dentro de cada grupo, carriles.
+      let grupo = [], finG = -1; const grupos = [];
+      for (const x of l) { if (x.a >= finG && grupo.length) { grupos.push(grupo); grupo = []; } grupo.push(x); finG = Math.max(finG, x.b); }
+      if (grupo.length) grupos.push(grupo);
+      for (const g of grupos) { const fins = []; for (const x of g) { let k = fins.findIndex(f => f <= x.a); if (k < 0) { k = fins.length; fins.push(0); } fins[k] = x.b; x.k = k; } g.forEach(x => x.n = fins.length); }
+      return l;
+    };
+    const L5 = [1, 2, 3, 4, 5].map(lay), anchos = L5.map(l => Math.max(2, ...l.map(x => x.n)));
+    // Cada día es tan ancho como su mayor cruce de actividades (mínimo ~76 px por actividad); si no cabe, se desplaza a lo ancho.
+    const dia = (l, i) => { const d = i + 1;
+      return `<div class="mgd"><div class="mgd-h">${L.DIAS[d]}</div><div class="mgd-b" style="height:${alto}px;--hora:${60 * ppm}px">${l.map(({ m, a, b, k, n }) => `<div class="mgb k-${kRut(m)} ${term(m) ? 'fin' : ''} ${(b - a) * ppm < 34 ? 'corto' : ''}" ${edit(m)} style="top:${(a - A) * ppm}px;height:${(b - a) * ppm - 2}px;left:calc(${k / n * 100}% + 2px);width:calc(${100 / n}% - 4px)" title="${esc(`${m.ini}–${m.fin} ${m.titulo}${lugar(m) ? ' · ' + lugar(m) : ''}${term(m) ? ' · ' + vig(m) : ''}`)}"><small>${m.ini}–${m.fin}</small><b>${esc(m.titulo)}</b>${lugar(m) ? `<small>${esc(lugar(m))}</small>` : ''}</div>`).join('')}</div></div>`;
+    };
+    return `<div class="mgrid-w"><div class="mgrid" style="grid-template-columns:48px ${anchos.map(n => `minmax(${n * 76}px, ${n}fr)`).join(' ')}"><div class="mgt"><div class="mgd-h"></div><div class="mgt-b" style="height:${alto}px">${Array.from({ length: (B - A) / 60 + 1 }, (_, i) => `<span style="top:${i * 60 * ppm}px">${hh(A / 60 + i)}:00</span>`).join('')}</div></div>${L5.map(dia).join('')}</div></div>`;
+  };
+  return head('Actividades permanentes', 'Matriz semanal fija: se repite cada semana de clases (no en feriados ni recesos). Las terminadas quedan aquí en gris; en Semana y Calendario aparecen solo hasta su término.', adm() ? `<button class="btn dark" data-a="nueva-mat" data-d="1" data-c="${esc(ui.matCat || 'TALLER_ACLE')}">${ic('plus')} Nueva actividad</button>` : '') + secTabs() +
+    `<div class="row mat-bar"><div class="pills scroll"><button class="pill sm ${ui.matCat ? '' : 'on'}" data-a="mat-cat" data-v="">Todas<i>${base.length}</i></button>${cats.map(([k, n]) => `<button class="pill sm ${ui.matCat === k ? 'on' : ''}" data-a="mat-cat" data-v="${k}"><span class="dot k-${kRut({ categoria: k })}"></span>${n}<i>${base.filter(m => m.categoria === k).length}</i></button>`).join('')}${nFin ? `<span class="sep"></span><button class="pill sm ${ui.matSoloVig ? 'on' : ''}" data-a="mat-fin" aria-pressed="${!!ui.matSoloVig}" title="Ocultar o mostrar las ${nFin} terminadas">Solo vigentes</button>` : ''}</div>
+     <div class="pills mat-vista"><button class="pill sm ${grid ? '' : 'on'}" data-a="mat-vista" data-v="">${ic('doc')} Lista</button><button class="pill sm ${grid ? 'on' : ''}" data-a="mat-vista" data-v="grid">${ic('grid')} Horario semanal</button></div></div>
+     ${grid ? horario() : `<div class="matg">${[1, 2, 3, 4, 5].map(col).join('')}</div>`}${adm() ? '<p class="muted sm">Toca una actividad para editarla o eliminarla.</p>' : ''}`;
 }
 
 /** Licencias médicas que tocan el mes: inicio, término, días y reemplazos (toca una fila para asignarlos). */
@@ -994,7 +1018,7 @@ const A = {
   'nueva-susp': () => mSusp(), 'edit-susp': el => mSusp(el.dataset.id),
   'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.s ? { seccion: el.dataset.s === 'FUNCIONARIOS' ? 'UTP' : el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
   'edit-mat': el => { if (!adm()) return; ui.matF = el.dataset.f || ''; mCrud('matriz', el.dataset.id); }, 'fija-fin': el => adm() && mFinMat(el.dataset.id, el.dataset.f), pendientes: () => mPendientes(),
-  'pend-rev': el => { cerrarModal(); ui.revG = el.dataset.g; ui.revS = ''; ui.revN = 0; location.hash = '#revision'; }, 'mat-fin': () => { ui.matFin = !ui.matFin; },
+  'pend-rev': el => { cerrarModal(); ui.revG = el.dataset.g; ui.revS = ''; ui.revN = 0; location.hash = '#revision'; }, 'mat-fin': () => { ui.matSoloVig = !ui.matSoloVig; }, 'mat-vista': el => { ui.matVista = el.dataset.v; },
   'cambiar-fija': el => { const m = get('matriz', el.dataset.id), f = el.dataset.f; if (!m || !ed()) return;
     const reu = m.categoria === 'REUNION_FIJA', dia = `${L.DIAS[L.dow(f)].toLowerCase()} ${L.fechaCorta(f)}`;
     modal(m.titulo, `<p class="muted">${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · ${m.ini}–${m.fin}${m.sala_id ? ' · ' + esc(L.nombreEspacio(m.sala_id)) : ''}</p>${reu ? `<p>Al cambiarla solo este día, la reunión de esa semana toma el <b>título</b> que escribas y sus <b>líneas</b> (detalle por horario); la reunión fija no se repite ese día.</p>` : ''}${adm() ? `<p><b>Quitar solo esta semana</b> la saca del ${esc(dia)}; las demás semanas siguen igual.<br><b>Terminar desde este día</b> la deja de hacer desde el ${esc(dia)} en adelante; las semanas anteriores la conservan.</p>` : ''}`,
