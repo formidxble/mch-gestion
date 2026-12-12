@@ -65,6 +65,65 @@ function hoja_(ss, nombre, cols) {
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@'); // todo como texto: evita fórmulas inyectadas
   return sh;
 }
+// ---------- filas escritas a mano en la planilla ----------
+// Donde va una persona se puede escribir su correo institucional: se traduce al código de su ficha (F01…).
+// Una ausencia escrita a mano necesita solo: fecha (desde), hasta (vacío = un día), func_id (correo o código), jornada y tipo;
+// el servidor completa id, nombre y formatos la próxima vez que alguien abre la plataforma.
+var REF_PERSONA = { ausencias: ['func_id'], bloques: ['func_id'], cumpleanos: ['func_id'], matriz: ['participantes_ids'] };
+function sinTildes_(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+/** Correo (en minúsculas) → código de ficha, solo fichas vigentes. */
+function correos_(ss) {
+  var sh = ss.getSheetByName(HOJAS.funcionarios), out = { porCorreo: {}, nombre: {} }; if (!sh) return out;
+  var v = sh.getDataRange().getDisplayValues(), h = v[0], ie = h.indexOf('email'), ii = h.indexOf('id'), id = h.indexOf('_del'), inom = h.indexOf('nombre');
+  for (var r = 1; r < v.length; r++) { if (!v[r][ii] || (id >= 0 && v[r][id])) continue; out.nombre[v[r][ii]] = v[r][inom];
+    if (ie >= 0 && v[r][ie]) out.porCorreo[String(v[r][ie]).trim().toLowerCase()] = v[r][ii]; }
+  return out;
+}
+function persona_(s, F) { s = String(s || '').trim(); return s.indexOf('@') > 0 ? (F.porCorreo[s.toLowerCase()] || s) : s; }
+/** 15/12/2026, 15-12-26 o 2026-12-15 → 2026-12-15; si no se entiende, se deja como está (lo marca el modo revisión). */
+function fechaIso_(s) {
+  s = String(s || '').trim(); if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/); if (!m) return s;
+  var y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+}
+function jornada_(s) {
+  var t = sinTildes_(s); if (!t || /ambas|completa|todo|dia/.test(t)) return 'AMBAS';
+  if (/^(m|am)$|manana/.test(t)) return 'MANANA'; if (/^(t|pm)$|tarde/.test(t)) return 'TARDE';
+  return String(s).trim(); // p. ej. un rango 11:00-14:00
+}
+function tipoAus_(s) {
+  var t = sinTildes_(s), k = String(s || '').trim().toUpperCase(); if (!t) return '';
+  if (['LICENCIA', 'ADMINISTRATIVO', 'ADMIN_MEDIO', 'SALIDA_CAMPEONATO', 'CAPACITACION'].indexOf(k) >= 0) return k;
+  if (/^lic/.test(t)) return 'LICENCIA'; if (/medio|1\/2/.test(t)) return 'ADMIN_MEDIO'; if (/^adm/.test(t)) return 'ADMINISTRATIVO';
+  return k;
+}
+function completarManuales_(ss, rev) {
+  var F = correos_(ss);
+  Object.keys(REF_PERSONA).forEach(function (t) {
+    var sh = ss.getSheetByName(HOJAS[t]); if (!sh || sh.getLastRow() < 2) return;
+    var vals = sh.getDataRange().getDisplayValues(), h = vals[0], c = {}, cambio = false; h.forEach(function (x, i) { c[x] = i; });
+    for (var r = 1; r < vals.length; r++) {
+      var f = vals[r], ant = f.join('\u0001');
+      REF_PERSONA[t].forEach(function (k) { if (c[k] == null || !f[c[k]]) return;
+        f[c[k]] = String(f[c[k]]).split(',').map(function (x) { return persona_(x, F); }).join(k === 'participantes_ids' ? ',' : ''); });
+      if (t === 'ausencias' && c._rev != null && !f[c._rev] && (f[c.fecha] || f[c.func_id])) { // fila escrita a mano
+        if (!f[c.id]) f[c.id] = 'AU-' + Date.now().toString(36) + Utilities.getUuid().replace(/-/g, '').slice(0, 6);
+        f[c.fecha] = fechaIso_(f[c.fecha]); if (c.hasta != null) f[c.hasta] = fechaIso_(f[c.hasta]);
+        if (c.hasta != null && f[c.hasta] === f[c.fecha]) f[c.hasta] = '';
+        if (c.jornada != null) f[c.jornada] = jornada_(f[c.jornada]);
+        if (c.tipo != null) f[c.tipo] = tipoAus_(f[c.tipo]);
+        if (c.nombre != null && !f[c.nombre] && F.nombre[f[c.func_id]]) f[c.nombre] = F.nombre[f[c.func_id]];
+        f[c._rev] = String(rev); if (c._por != null) f[c._por] = 'planilla';
+      }
+      if (f.join('\u0001') !== ant) cambio = true;
+    }
+    if (!cambio) return;
+    for (var w = 1; w < vals.length; w++) for (var z = 0; z < h.length; z++) vals[w][z] = limpiar_(vals[w][z]);
+    sh.getRange(1, 1, vals.length, h.length).setNumberFormat('@').setValues(vals);
+  });
+  SpreadsheetApp.flush();
+}
+
 /** ¿Alguien modificó la Hoja fuera de la app (a mano o con otra herramienta) desde la última escritura del backend? */
 function cambioExterno_(ss, props) {
   try { return DriveApp.getFileById(ss.getId()).getLastUpdated().getTime() > (Number(props.getProperty('ULTIMA')) || 0) + MARGEN_EXTERNO; }
@@ -254,6 +313,7 @@ function sincronizar_(ops, since, u) {
   var props = PropertiesService.getScriptProperties();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (cambioExterno_(ss, props)) { // edición fuera de la app: se avisa a todas las apps con un nuevo número EXTERNO
+    try { completarManuales_(ss, Number(props.getProperty('REV')) || 0); } catch (e) { console.error('completarManuales_: ' + e); }
     props.setProperties({ EXTERNO: String((Number(props.getProperty('EXTERNO')) || 0) + 1), ULTIMA: String(Date.now()) });
   }
   var all = props.getProperties();
@@ -348,6 +408,7 @@ function usuarioDe_(email) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), r = '', fid = '', vals = ss.getSheetByName('usuarios').getDataRange().getDisplayValues(), h = vals[0], ic = h.indexOf('func_id');
   for (var i = 1; i < vals.length; i++) if (String(vals[i][0]).trim().toLowerCase() === email) { r = String(vals[i][1]).trim().toLowerCase(); fid = ic >= 0 ? String(vals[i][ic]).trim() : ''; break; }
   if (['admin', 'editor', 'lector', 'docente'].indexOf(r) < 0) r = '';
+  if (fid.indexOf('@') > 0) fid = persona_(fid, correos_(ss)); // en `usuarios` la ficha puede escribirse con el correo
   var sf = ss.getSheetByName(HOJAS.funcionarios);
   if (sf && (!r || (r === 'docente' && !fid))) { // nómina: correo → ficha
     var fv = sf.getDataRange().getDisplayValues(), fh = fv[0], ie = fh.indexOf('email'), ii = fh.indexOf('id'), id = fh.indexOf('_del');

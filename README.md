@@ -111,6 +111,13 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
     Para cambiar cualquier reunión fija solo un día, tócala en la Semana → *Cambiar solo el …*: se abre un evento con su título,
     horario y sala para editar el título y agregar líneas (queda vinculado en `origen` = `Reunión fija · <id>`). *Cambiar todas las
     semanas* (solo administración) edita la matriz fija. Dentro de las burbujas fijas el título no repite el nombre de la burbuja.
+  - *Correo en vez de código:* en la planilla, donde va una persona (`func_id` de ausencias, bloques y cumpleaños, `participantes_ids`
+    de la matriz, `func_id` de `usuarios`) se puede escribir su correo institucional; al abrir la plataforma el servidor lo cambia por el
+    código de la ficha (F01…), buscándolo en la columna `email` de 04_Funcionarios. Un correo que no está en la nómina queda como error
+    en el modo revisión.
+  - *Ausencias escritas a mano en 03_Ausencias_Reemplazos:* basta con `fecha` (desde), `hasta` (vacío = un día), `func_id` (correo o
+    código), `jornada` (mañana, tarde o ambas) y `tipo` (licencia, administrativo o medio administrativo). El servidor completa `id`,
+    `nombre` y los formatos (acepta 15/12/2026). Los reemplazos se asignan en la app como siempre.
   - *Vigencia de las actividades fijas (talleres, reforzamientos, reuniones, usos de espacio):* cada una tiene `desde` y `hasta`
     (vacíos = siempre) y `sin` (fechas en que no se hace). En la Semana, tocar una actividad fija → *Quitar solo esta semana*
     (administración) la saca solo ese día. En *Actividades permanentes*, *Eliminar* pregunta: *Desde esa fecha en adelante*

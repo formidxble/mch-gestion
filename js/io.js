@@ -264,7 +264,7 @@ const LEEME = [
   ['HOJAS DE DATOS (se pueden editar en Excel respetando los encabezados):'],
   ['01_Semanas_Clases', 'Semanas lectivas. tipo = LECTIVA o RECESO (los recesos no cuentan en la numeración).'],
   ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = ESTUDIANTES, FUNCIONARIOS o EXTERNAS. especial = SI si es una nota especial (plazo, feriado, cambio de horario): se muestra primero y en rojo en su sección. En detalle, una línea "## E. Media" es una subsección (línea punteada) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. jornada = MANANA, TARDE o AMBAS. area = UTP, PIE, Convivencia, Direccion, ACLE. origen = de dónde vino.'],
-  ['03_Ausencias_Reemplazos', 'Ausencias y quién cubre cada bloque (columna cobertura: la administra la app).'],
+  ['03_Ausencias_Reemplazos', 'Ausencias y quién cubre cada bloque (columna cobertura: la administra la app). Para agregar a mano basta con fecha (desde), hasta (vacío = un día), func_id (correo institucional o código F), jornada (mañana, tarde o ambas) y tipo (licencia, administrativo o medio administrativo): el resto se completa al abrir la plataforma.'],
   ['04_Funcionarios', 'Docentes y equipo PIE. No incluye RUT.'],
   ['05_Espacios_Edificios', 'edificio = ED_MATRIZ, ED_CICLO_MENOR, ED_PIE o ED_COMUNES.'],
   ['06_Cursos', 'El id es el nombre del curso. jornada = MANANA o TARDE.'],

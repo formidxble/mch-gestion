@@ -48,7 +48,7 @@ export function addDias(s, n) { const d = pd(s); d.setUTCDate(d.getUTCDate() + n
 export function dow(s) { return ((pd(s).getUTCDay() + 6) % 7) + 1; } // 1=Lunes … 7=Domingo
 export function lunesDe(s) { return addDias(s, 1 - dow(s)); }
 export function fechaLarga(s) { const d = pd(s); return `${DIAS[dow(s)]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()].toLowerCase()} de ${d.getUTCFullYear()}`; }
-export function fechaCorta(s) { const d = pd(s); return `${p2(d.getUTCDate())} ${MESES[d.getUTCMonth()].slice(0, 3)}`; }
+export function fechaCorta(s) { if (!/^\d{4}-\d{2}-\d{2}/.test(s || '')) return String(s || '—'); const d = pd(s); return `${p2(d.getUTCDate())} ${MESES[d.getUTCMonth()].slice(0, 3)}`; }
 export function proximoHabil(s) { let d = s; while (dow(d) > 5) d = addDias(d, 1); return d; }
 
 export function bloqueDe(ini, fin) { // código M1..T7 con mayor traslape
@@ -385,9 +385,11 @@ export function partesNombre(n) {
 /** "Leyton Opazo Paula Javiera" → "Paula Leyton"; "Romina Rodríguez Lobos" → "Romina Rodríguez". Otros textos quedan igual. */
 /** Valores que pueden ser un ID de funcionario ("F80") o un texto libre ("Reemplazante externo"). */
 export const esIdF = v => /^F\d+$/.test(String(v || '').trim());
-export function persona(v) { const s = String(v || '').trim(); if (esIdF(s)) { const f = get('funcionarios', s); return f ? f.nombre : s; } return s; }
+/** Ficha por correo institucional (las filas escritas a mano en la planilla pueden usar el correo en vez del código). */
+export function fichaDeCorreo(v) { const s = String(v || '').trim().toLowerCase(); return s.includes('@') ? all('funcionarios').find(f => String(f.email || '').trim().toLowerCase() === s) || null : null; }
+export function persona(v) { const s = String(v || '').trim(); if (esIdF(s)) { const f = get('funcionarios', s); return f ? f.nombre : s; } const c = fichaDeCorreo(s); return c ? c.nombre : s; }
 /** ID de la persona si está en la nómina (por ID o por nombre exacto); si no, el mismo texto. */
-export function idPersona(v) { const s = String(v || '').trim(); if (!s || esIdF(s)) return s; const f = funcDeNombre(s); return f ? f.id : s; }
+export function idPersona(v) { const s = String(v || '').trim(); if (!s || esIdF(s)) return s; const c = fichaDeCorreo(s); if (c) return c.id; const f = funcDeNombre(s); return f ? f.id : s; }
 export function nombreCorto(n) { n = persona(n); const q = partesNombre(n); return q ? `${q.nombre} ${q.apellido}` : String(n || ''); }
 /** Clave para ordenar por primer apellido (y luego primer nombre). */
 export function claveApellido(n) { n = persona(n); const q = partesNombre(n); return norm(q ? q.apellido + ' ' + q.nombre : n); }
@@ -653,7 +655,9 @@ export function revisarDatos() {
   // Ausencias
   for (const a of all('ausencias')) {
     const n = a.func_id ? nomF(a.func_id) : a.nombre, per = `${fechaCorta(a.fecha)}${a.hasta && a.hasta !== a.fecha ? ' al ' + fechaCorta(a.hasta) : ''}`;
-    if (!a.func_id || !fIds.has(a.func_id)) { const f = funcDeNombre(a.nombre); add('Ausencias', f ? 'aviso' : 'info', 'a-func|' + a.id, `Ausencia sin ficha: «${a.nombre || '—'}» (${per})`, f ? `Parece ser ${f.nombre}: ábrela y elígela de la lista para que se calculen sus bloques.` : 'No está en la nómina: no se calculan sus bloques.', 'ausencias', a.id); }
+    if ((!a.func_id || !fIds.has(a.func_id)) && !String(a.func_id || '').includes('@')) { const f = funcDeNombre(a.nombre); add('Ausencias', f ? 'aviso' : 'info', 'a-func|' + a.id, `Ausencia sin ficha: «${a.nombre || a.func_id || '—'}» (${per})`, f ? `Parece ser ${f.nombre}: ábrela y elígela de la lista para que se calculen sus bloques.` : 'No está en la nómina: no se calculan sus bloques.', 'ausencias', a.id); }
+    if (String(a.func_id || '').includes('@')) add('Ausencias', 'error', 'a-correo|' + a.id, `Correo que no está en la nómina: «${a.func_id}» (${per})`, 'Revisa que el correo esté igual en la columna email de 04_Funcionarios, o elige a la persona en la ausencia.', 'ausencias', a.id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a.fecha || '') || (a.hasta && !/^\d{4}-\d{2}-\d{2}$/.test(a.hasta))) add('Ausencias', 'error', 'a-ffmt|' + a.id, `${n}: fecha no válida «${a.fecha || '—'}${a.hasta ? ' → ' + a.hasta : ''}»`, 'Escríbela como 15/12/2026.', 'ausencias', a.id);
     if (a.hasta && a.hasta < a.fecha) add('Ausencias', 'error', 'a-fechas|' + a.id, `${n}: termina antes de empezar (${a.fecha} → ${a.hasta})`, '', 'ausencias', a.id);
     if (!AUS_TIPOS[a.tipo]) add('Ausencias', 'aviso', 'a-tipo|' + a.id, `${n}: motivo desconocido «${a.tipo || '—'}»`, per, 'ausencias', a.id);
     if (a.cobertura) { try { JSON.parse(a.cobertura); } catch { add('Ausencias', 'error', 'a-cob|' + a.id, `${n}: reemplazos dañados (${per})`, 'La columna cobertura no es válida.', 'ausencias', a.id); } }
