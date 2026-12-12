@@ -475,3 +475,8 @@ h4.cob-g.g-celeste { color: #0b5d75; }
 /* Semana: fila «Información» bajo la fecha (rojo) con cumpleaños, antes de «Actividades estudiantes» */
 .semana .wk-cell.fila-info { min-height: 0; padding-bottom: 8px; } .semana.editing .wk-cell.fila-info { padding-bottom: 36px; min-height: 44px; }
 .semana:not(.editing) .wk-cell.fila-info .add { display: none; }
+/* Funcionarios: orden por columna, correo masivo y selección múltiple */
+.tbar-mail { display: flex; gap: 8px; align-items: center; } .tbar-mail input { flex: 1; min-width: 0; } .tbar-mail .btn { white-space: nowrap; }
+.tbl th.ord { cursor: pointer; user-select: none; } .tbl th.ord:hover, .tbl th.ord.on { color: var(--ink, #111); } .ordi { margin-left: 4px; font-size: 10px; opacity: .45; } .tbl th.ord.on .ordi { opacity: 1; }
+.multi { display: flex; flex-wrap: wrap; gap: 6px; } .mchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 14px; } .mchip input { margin: 0; } .mchip:has(input:checked) { background: var(--soft); border-color: currentColor; font-weight: 600; }
+.fld .mchip { white-space: nowrap; min-height: 40px; } .fld .mchip input[type=checkbox] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; border-radius: 4px; }

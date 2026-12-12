@@ -235,7 +235,16 @@ export const GRUPOS = {
   OTRO: { n: 'Otras PIE en aula de recursos', d: 'Equipo PIE en aula de recursos con otro curso', k: 'g-gris' }
 };
 export const ORDEN_G = { PIE_CURSO: 0, PIE_AR: 1, CONV: 2, DOC: 3, OTRO: 4 };
-const esPIE = f => /pie/i.test(f.estamento || '') || /pie/i.test(f.departamento || '');
+export const esPIE = f => /pie/i.test(f.estamento || '') || /pie/i.test(f.departamento || '') || /\bpie\b/i.test(f.cargo || '');
+// Estamentos y ciclos de un funcionario: se guardan separados por coma («Docente,Gestión»); una persona puede tener varios.
+export const ESTAMENTOS = ['Docente', 'Asistente', 'Gestión'];
+export const CICLOS_FUNC = ['Primer Ciclo', 'Segundo Ciclo', 'E.Media'];
+const unEst = x => /docente/i.test(x) ? 'Docente' : /pie|asist/i.test(x) ? 'Asistente' : /gesti/i.test(x) ? 'Gestión' : '';
+export const estamentos = f => [...new Set(String((f && f.estamento) || '').split(',').map(unEst).filter(Boolean))].sort((a, b) => ESTAMENTOS.indexOf(a) - ESTAMENTOS.indexOf(b));
+export const tieneEst = (f, e) => estamentos(f).includes(e);
+export const ciclosFunc = f => String((f && f.ciclo) || '').split(',').map(x => x.trim()).filter(x => CICLOS_FUNC.includes(x)).sort((a, b) => CICLOS_FUNC.indexOf(a) - CICLOS_FUNC.indexOf(b));
+/** Licencia médica vigente en la fecha (o null). */
+export const licenciaDe = (fid, fecha) => all('ausencias').find(a => a.func_id === fid && a.tipo === 'LICENCIA' && ausActiva(a, fecha)) || null;
 /** Equipo PIE de un curso: lo anotado en Cursos más quienes tienen en su horario (CODOC o aula de recursos) a ese curso.
  * Así nadie queda fuera de la ficha por no estar anotado a mano (p. ej. profesoras que acompañan electivos). */
 export function equipoCurso(c) {
@@ -432,7 +441,7 @@ export function partesNombre(n) {
   if (!RE_PERSONA.test(s)) return null;
   const p = juntarParticulas(s.split(/\s+/)), f = funcDeNombre(s0); if (p.length < 2 || p.length > 7) return null;
   // docentes en la nómina: apellidos primero, pero solo si el texto es su nombre completo; «Camila Labrin» (ya acortado) queda igual
-  if (f && /docente/i.test(f.estamento || '') && norm(f.nombre) === norm(s0)) return { nombre: p[p.length > 2 ? 2 : 1], apellido: p[0] };
+  if (f && tieneEst(f, 'Docente') && norm(f.nombre) === norm(s0)) return { nombre: p[p.length > 2 ? 2 : 1], apellido: p[0] };
   return { nombre: p[0], apellido: p.length >= 4 ? p[p.length - 2] : p[1] };
 }
 /** "Leyton Opazo Paula Javiera" → "Paula Leyton"; "Romina Rodríguez Lobos" → "Romina Rodríguez". Otros textos quedan igual. */
@@ -676,11 +685,11 @@ export function revisarDatos() {
     if (n === n.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(n)) add('Funcionarios', 'aviso', 'f-mayus|' + f.id, `Nombre en mayúsculas: «${n}»`, 'Escríbelo como «Nombre Apellido».', 'funcionarios', f.id);
     else if (n === n.toLowerCase()) add('Funcionarios', 'aviso', 'f-minus|' + f.id, `Nombre en minúsculas: «${n}»`, '', 'funcionarios', f.id);
     if (n.trim().split(/\s+/).length < 2) add('Funcionarios', 'aviso', 'f-corto|' + f.id, `Nombre incompleto: «${n}»`, 'Falta el apellido.', 'funcionarios', f.id);
-    if (!f.estamento) add('Funcionarios', 'aviso', 'f-est|' + f.id, `${nm}: sin estamento`, 'Docente, PIE, asistente u otro.', 'funcionarios', f.id);
+    if (!estamentos(f).length) add('Funcionarios', 'aviso', 'f-est|' + f.id, `${nm}: sin estamento`, 'Docente, asistente o gestión.', 'funcionarios', f.id);
     if (!f.cargo || /por completar/i.test(f.cargo)) add('Funcionarios', 'info', 'f-cargo|' + f.id, `${nm}: cargo por completar`, '', 'funcionarios', f.id);
-    if ((f.estamento === 'Docente' || f.estamento === 'PIE') && !f.email) add('Funcionarios', 'info', 'f-mail|' + f.id, `${nm}: sin correo institucional`, 'Sin correo no puede entrar a su vista docente.', 'funcionarios', f.id);
+    if ((tieneEst(f, 'Docente') || esPIE(f)) && !f.email) add('Funcionarios', 'info', 'f-mail|' + f.id, `${nm}: sin correo institucional`, 'Sin correo no puede entrar a su vista docente.', 'funcionarios', f.id);
     else if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) add('Funcionarios', 'error', 'f-mail-mal|' + f.id, `${nm}: correo no válido «${f.email}»`, '', 'funcionarios', f.id);
-    if (f.estamento === 'Docente' && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: docente sin horario`, 'No tiene bloques en el horario. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
+    if (tieneEst(f, 'Docente') && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: docente sin horario`, 'No tiene bloques en el horario. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
   }
   const mails = new Map(); for (const f of F) if (f.email) { const m = f.email.trim().toLowerCase(); if (mails.has(m)) add('Funcionarios', 'error', 'f-mail-dup|' + f.id, `Correo repetido: ${m}`, `Lo tienen ${nomF(mails.get(m))} y ${nombreCorto(f.nombre)}.`, 'funcionarios', f.id); else mails.set(m, f.id); }
   // Horario (bloques)

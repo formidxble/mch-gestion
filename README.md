@@ -171,6 +171,11 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
 - **Horarios:** Ciclo → Curso, por docente/PIE, y sábana comparativa. Muestra alertas de eventos del curso y ausencias de la semana.
 - **Espacios:** por edificio, con capacidad, encargado, ocupación por bloque y aviso de choques al reservar.
 - **Ajustes:** CRUD de funcionarios, cursos, espacios, matriz fija y semanas lectivas; cargar/descargar la base unificada.
+  - *Funcionarios:* lista con nombre, estamento, departamento, ciclo, correo y licencia vigente; clic en un encabezado
+    ordena (otro clic invierte, un tercero vuelve al orden por apellido). **Estamento** (`Docente`, `Asistente`, `Gestión`) y
+    **ciclo** (`Primer Ciclo`, `Segundo Ciclo`, `E.Media`) admiten varios valores, guardados separados por coma. Junto al buscador,
+    *Enviar correo* abre Gmail con todos los listados que tienen correo y no están con licencia, en copia oculta. Las horas
+    (contrato, lectivas, no lectivas) siguen en la ficha pero no en la lista. El equipo PIE se reconoce por departamento o cargo.
 
 ## Planeación (en Hoy y carta Gantt)
 

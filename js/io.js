@@ -65,7 +65,7 @@ const util = t => /[a-z0-9áéíóúñ]/i.test(t);
 function importarBD(X, wb) {
   // Minimización de datos: el RUT y los enlaces a Drive del archivo de origen NO se importan.
   const func = filas(X, wb, '01_Funcionarios').filter(r => v(r.ID_Funcionario)).map(r => ({
-    id: v(r.ID_Funcionario), nombre: tituloCaso(v(r.Funcionario)), estamento: /docente/i.test(r.Estamento_Rol) ? 'DOCENTE' : 'PIE',
+    id: v(r.ID_Funcionario), nombre: tituloCaso(v(r.Funcionario)), estamento: /docente/i.test(r.Estamento_Rol) ? 'Docente' : 'Asistente',
     cargo: v(r.Estamento_Rol), departamento: tituloCaso(v(r.Departamento)), jefatura: /sin jefatura/i.test(r.Jefatura) ? '' : v(r.Jefatura),
     horas_contrato: v(r.Horas_Contrato_Total), horas_lectivas: v(r.Horas_Clases_Cron), horas_no_lectivas: v(r.Horas_Preparacion), email: ''
   }));
@@ -241,7 +241,7 @@ const ESQUEMA = {
   semanas: ['01_Semanas_Clases', ['id', 'inicio', 'fin', 'tipo', 'semestre', 'etiqueta']],
   eventos: ['02_Eventos_Calendario', ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'detalle', 'cursos', 'espacio_id', 'origen']],
   ausencias: ['03_Ausencias_Reemplazos', ['id', 'fecha', 'hasta', 'func_id', 'nombre', 'tipo', 'jornada', 'nota', 'cobertura']],
-  funcionarios: ['04_Funcionarios', ['id', 'nombre', 'estamento', 'departamento', 'cargo', 'jefatura', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'email', 'cubre_ciclos']],
+  funcionarios: ['04_Funcionarios', ['id', 'nombre', 'estamento', 'departamento', 'cargo', 'jefatura', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'email', 'cubre_ciclos', 'ciclo']],
   espacios: ['05_Espacios_Edificios', ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado', 'reservable', 'orden', 'ubicacion']],
   cursos: ['06_Cursos', ['id', 'orden', 'ciclo', 'jornada', 'sala_id', 'profesor_jefe', 'equipo_pie', 'profesor_jefe_id', 'equipo_pie_ids']],
   matriz: ['07_Matriz_Fija_Semanal', ['id', 'categoria', 'dia', 'ini', 'fin', 'titulo', 'grupo', 'sala_id', 'participantes', 'participantes_ids', 'desde', 'hasta', 'sin']],
