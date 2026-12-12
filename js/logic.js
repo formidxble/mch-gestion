@@ -423,12 +423,16 @@ function funcDeNombre(n) {
   return idxCorto.get(k) || undefined;
 }
 const RE_PERSONA = /^[\p{L}.'´ ]+$/u; // solo letras: no se tocan textos como "Inspectoría + Guía" o "Ana Pérez / Luis Soto"
+// «San Martín», «Del Carmen», «De la Fuente»: la partícula va unida a la palabra siguiente (un solo apellido o nombre).
+const PARTICULAS = new Set(['san', 'santa', 'de', 'del', 'la', 'las', 'los', 'van', 'von', 'mac', 'mc']);
+function juntarParticulas(w) { const out = []; let pre = ''; for (const x of w) { if (PARTICULAS.has(norm(x))) { pre += x + ' '; continue; } out.push(pre + x); pre = ''; } if (pre) out.push(pre.trim()); return out; }
 export function partesNombre(n) {
   const s0 = String(n || '').trim(); if (!s0) return null;
   const s = s0 === s0.toUpperCase() && /\p{Lu}{3}/u.test(s0) ? tituloCaso(s0) : s0;
   if (!RE_PERSONA.test(s)) return null;
-  const p = s.split(/\s+/), f = funcDeNombre(s0); if (p.length < 2 || p.length > 7) return null;
-  if (f && /docente/i.test(f.estamento || '')) return { nombre: p[p.length > 2 ? 2 : 1], apellido: p[0] };
+  const p = juntarParticulas(s.split(/\s+/)), f = funcDeNombre(s0); if (p.length < 2 || p.length > 7) return null;
+  // docentes en la nómina: apellidos primero, pero solo si el texto es su nombre completo; «Camila Labrin» (ya acortado) queda igual
+  if (f && /docente/i.test(f.estamento || '') && norm(f.nombre) === norm(s0)) return { nombre: p[p.length > 2 ? 2 : 1], apellido: p[0] };
   return { nombre: p[0], apellido: p.length >= 4 ? p[p.length - 2] : p[1] };
 }
 /** "Leyton Opazo Paula Javiera" → "Paula Leyton"; "Romina Rodríguez Lobos" → "Romina Rodríguez". Otros textos quedan igual. */
@@ -661,24 +665,24 @@ export function unificarSalas(T) {
 export function revisarDatos() {
   const out = [], add = (g, sev, k, txt, det, t, id) => out.push({ g, sev, k, txt, det: det || '', t: t || '', id: id || '' });
   const F = all('funcionarios'), fIds = new Set(F.map(f => f.id)), C = new Set(all('cursos').map(c => c.id)), E = new Set(all('espacios').map(e => e.id));
-  const nomF = id => (get('funcionarios', id) || {}).nombre || id, tieneBloques = new Set(all('bloques').map(b => b.func_id));
+  const nomF = id => nombreCorto((get('funcionarios', id) || {}).nombre || '') || id, tieneBloques = new Set(all('bloques').map(b => b.func_id));
   // Funcionarios
   const porNom = new Map();
   for (const f of F) {
-    const n = String(f.nombre || '');
+    const n = String(f.nombre || ''), nm = nombreCorto(n) || n; // los avisos de formato citan el nombre tal como está escrito; los demás, «Nombre Apellido»
     if (!n.trim()) { add('Funcionarios', 'error', 'f-sin-nombre|' + f.id, 'Funcionario sin nombre', f.id, 'funcionarios', f.id); continue; }
     const k = norm(n); if (porNom.has(k)) add('Funcionarios', 'error', 'f-dup|' + f.id, `Nombre repetido: «${n}»`, `Fichas ${porNom.get(k)} y ${f.id}. Une los datos en una sola ficha.`, 'funcionarios', f.id); else porNom.set(k, f.id);
     if (/\s{2,}|^\s|\s$/.test(n)) add('Funcionarios', 'aviso', 'f-esp|' + f.id, `Espacios de más en el nombre: «${n}»`, '', 'funcionarios', f.id);
     if (n === n.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(n)) add('Funcionarios', 'aviso', 'f-mayus|' + f.id, `Nombre en mayúsculas: «${n}»`, 'Escríbelo como «Nombre Apellido».', 'funcionarios', f.id);
     else if (n === n.toLowerCase()) add('Funcionarios', 'aviso', 'f-minus|' + f.id, `Nombre en minúsculas: «${n}»`, '', 'funcionarios', f.id);
     if (n.trim().split(/\s+/).length < 2) add('Funcionarios', 'aviso', 'f-corto|' + f.id, `Nombre incompleto: «${n}»`, 'Falta el apellido.', 'funcionarios', f.id);
-    if (!f.estamento) add('Funcionarios', 'aviso', 'f-est|' + f.id, `${n}: sin estamento`, 'Docente, PIE, asistente u otro.', 'funcionarios', f.id);
-    if (!f.cargo || /por completar/i.test(f.cargo)) add('Funcionarios', 'info', 'f-cargo|' + f.id, `${n}: cargo por completar`, '', 'funcionarios', f.id);
-    if ((f.estamento === 'Docente' || f.estamento === 'PIE') && !f.email) add('Funcionarios', 'info', 'f-mail|' + f.id, `${n}: sin correo institucional`, 'Sin correo no puede entrar a su vista docente.', 'funcionarios', f.id);
-    else if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) add('Funcionarios', 'error', 'f-mail-mal|' + f.id, `${n}: correo no válido «${f.email}»`, '', 'funcionarios', f.id);
-    if (f.estamento === 'Docente' && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${n}: docente sin horario`, 'No tiene bloques en el horario. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
+    if (!f.estamento) add('Funcionarios', 'aviso', 'f-est|' + f.id, `${nm}: sin estamento`, 'Docente, PIE, asistente u otro.', 'funcionarios', f.id);
+    if (!f.cargo || /por completar/i.test(f.cargo)) add('Funcionarios', 'info', 'f-cargo|' + f.id, `${nm}: cargo por completar`, '', 'funcionarios', f.id);
+    if ((f.estamento === 'Docente' || f.estamento === 'PIE') && !f.email) add('Funcionarios', 'info', 'f-mail|' + f.id, `${nm}: sin correo institucional`, 'Sin correo no puede entrar a su vista docente.', 'funcionarios', f.id);
+    else if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) add('Funcionarios', 'error', 'f-mail-mal|' + f.id, `${nm}: correo no válido «${f.email}»`, '', 'funcionarios', f.id);
+    if (f.estamento === 'Docente' && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: docente sin horario`, 'No tiene bloques en el horario. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
   }
-  const mails = new Map(); for (const f of F) if (f.email) { const m = f.email.trim().toLowerCase(); if (mails.has(m)) add('Funcionarios', 'error', 'f-mail-dup|' + f.id, `Correo repetido: ${m}`, `Lo tienen ${nomF(mails.get(m))} y ${f.nombre}.`, 'funcionarios', f.id); else mails.set(m, f.id); }
+  const mails = new Map(); for (const f of F) if (f.email) { const m = f.email.trim().toLowerCase(); if (mails.has(m)) add('Funcionarios', 'error', 'f-mail-dup|' + f.id, `Correo repetido: ${m}`, `Lo tienen ${nomF(mails.get(m))} y ${nombreCorto(f.nombre)}.`, 'funcionarios', f.id); else mails.set(m, f.id); }
   // Horario (bloques)
   const vistos = new Set(), sinDoc = new Map(), comoClase = new Map(), erratas = new Map();
   const ERRATAS = { planifcacion: 'Planificación', planiicacion: 'Planificación', prepaacion: 'Preparación', coalacion: 'Colación', experimentacion__musical: '', futbol: 'Fútbol' };
@@ -724,7 +728,7 @@ export function revisarDatos() {
   // Ausencias
   for (const a of all('ausencias')) {
     const n = a.func_id ? nomF(a.func_id) : a.nombre, per = `${fechaCorta(a.fecha)}${a.hasta && a.hasta !== a.fecha ? ' al ' + fechaCorta(a.hasta) : ''}`;
-    if ((!a.func_id || !fIds.has(a.func_id)) && !String(a.func_id || '').includes('@')) { const f = funcDeNombre(a.nombre); add('Ausencias', f ? 'aviso' : 'info', 'a-func|' + a.id, `Ausencia sin ficha: «${a.nombre || a.func_id || '—'}» (${per})`, f ? `Parece ser ${f.nombre}: ábrela y elígela de la lista para que se calculen sus bloques.` : 'No está en la nómina: no se calculan sus bloques.', 'ausencias', a.id); }
+    if ((!a.func_id || !fIds.has(a.func_id)) && !String(a.func_id || '').includes('@')) { const f = funcDeNombre(a.nombre); add('Ausencias', f ? 'aviso' : 'info', 'a-func|' + a.id, `Ausencia sin ficha: «${a.nombre || a.func_id || '—'}» (${per})`, f ? `Parece ser ${nombreCorto(f.nombre)}: ábrela y elígela de la lista para que se calculen sus bloques.` : 'No está en la nómina: no se calculan sus bloques.', 'ausencias', a.id); }
     if (String(a.func_id || '').includes('@')) add('Ausencias', 'error', 'a-correo|' + a.id, `Correo que no está en la nómina: «${a.func_id}» (${per})`, 'Revisa que el correo esté igual en la columna email de 04_Funcionarios, o elige a la persona en la ausencia.', 'ausencias', a.id);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(a.fecha || '') || (a.hasta && !/^\d{4}-\d{2}-\d{2}$/.test(a.hasta))) add('Ausencias', 'error', 'a-ffmt|' + a.id, `${n}: fecha no válida «${a.fecha || '—'}${a.hasta ? ' → ' + a.hasta : ''}»`, 'Escríbela como 15/12/2026.', 'ausencias', a.id);
     if (a.hasta && a.hasta < a.fecha) add('Ausencias', 'error', 'a-fechas|' + a.id, `${n}: termina antes de empezar (${a.fecha} → ${a.hasta})`, '', 'ausencias', a.id);

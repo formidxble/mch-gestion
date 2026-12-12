@@ -108,7 +108,7 @@ function vHoy() {
   const evl = l => l.length ? l.map(e => evChip(e)).join('') : '<p class="muted sm">Sin actividades.</p>';
   return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? (n => `<button class="btn ${n ? 'pend-on' : ''}" data-a="pendientes">${ic(n ? 'alert' : 'check')} Acciones pendientes${n ? ` <i class="pend-n">${n}</i>` : ''}</button>`)(pendientes().length) + `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
     `<div class="grid3">
-      <div class="card kpi"><div class="kh"><span class="avatar pink">${ic('user')}</span><span>Ausencias<br> con clases</span></div><div class="big">${r.aus.length}</div><div class="kf">${r.aus.length ? esc(r.aus.slice(0, 3).map(a => L.nombreCorto(nc(nomAus(a)) || a.nombre)).join(', ')) + (r.aus.length > 3 ? '…' : '') : 'Dotación completa'}</div></div>
+      <div class="card kpi"><div class="kh"><span class="avatar pink">${ic('user')}</span><span>Ausencias<br> con clases</span></div><div class="big">${r.aus.length}</div><div class="kf">${r.aus.length ? esc(r.aus.slice(0, 3).map(a => nc(nomAus(a) || a.nombre)).join(', ')) + (r.aus.length > 3 ? '…' : '') : 'Dotación completa'}</div></div>
       <div class="card kpi"><div class="kh"><span class="avatar ${sin ? 'amber' : 'green'}">${ic(sin ? 'alert' : 'check')}</span><span>Bloques<br> sin cubrir</span></div><div class="big">${sin}<sup class="${sin ? 'dn' : 'up'}">${r.cubiertos}/${r.afectados} cubiertos</sup></div><div class="bar"><i class="${sin ? 'pink' : 'green'}" style="width:${Math.round(p * 100)}%"></i></div></div>
       <div class="card kpi"><div class="kh"><span class="avatar blue">${ic('cal')}</span><span>Semana<br> de clases</span><a class="ibtn" href="#semana" aria-label="Ver semana">${ic('arrow')}</a></div><div class="big">${w && w.num ? w.num : '—'}<sup>${w ? `Semestre ${esc(w.semestre)}` : ''}</sup></div><div class="kf">${r.eventos.length} actividad${r.eventos.length === 1 ? '' : 'es'} hoy${L.cumplesEntre(f, f).length ? ' · 🎂 ' + L.cumplesEntre(f, f).length + ' cumpleaños' : ''}</div></div>
     </div>
@@ -464,14 +464,14 @@ function pendientes() {
   let f = L.proximoHabil(h);
   for (let i = 0; i < 10; i++, f = L.proximoHabil(L.addDias(f, 1))) {
     const r = L.resumenDia(f), sin = r.afectados - r.cubiertos; if (!sin) continue;
-    const quien = r.aus.filter(a => L.afectados(a, f).some(x => !x.cubre)).map(a => L.nombreCorto(nc(nomAus(a)) || a.nombre));
+    const quien = r.aus.filter(a => L.afectados(a, f).some(x => !x.cubre)).map(a => nc(nomAus(a) || a.nombre));
     add('Reemplazos sin cubrir', 'r', `${L.DIAS[L.dow(f)]} ${L.fechaCorta(f)}: ${sin} bloque${sin > 1 ? 's' : ''} sin cubrir`, quien.join(', '), `data-a="ir-dia" data-f="${f}"`);
   }
   // 2. solicitudes de permiso por responder
   for (const x of solPend()) add('Solicitudes por responder', 's', `${nc(x.func_id || x.nombre)} · ${L.SOL_TIPOS[x.tipo] || 'Solicitud'}`, x.fecha ? L.fechaCorta(x.fecha) : '', `data-a="ver-sol" data-id="${esc(x.id)}"`);
   // 3. actividades de las próximas dos semanas que chocan en un espacio
   const fin = L.addDias(h, 14);
-  for (const e of all('eventos')) if (e.espacio_id && e.fecha >= h && e.fecha <= fin) { const c = L.colisiones(e); if (c.length) add('Choques de espacio', 'c', `${L.fechaCorta(e.fecha)} · ${e.titulo} (${L.nombreEspacio(e.espacio_id)})`, c.slice(0, 2).join(' · ') + (c.length > 2 ? ' …' : ''), `data-a="edit-ev" data-id="${esc(e.id)}"`); }
+  for (const e of all('eventos')) if (e.fecha >= h && e.fecha <= fin && L.usosEspacio(e).length) { const c = L.colisiones(e); if (c.length) add('Choques de espacio', 'c', `${L.fechaCorta(e.fecha)} · ${e.titulo} (${[...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)))].join(', ')})`, c.slice(0, 2).join(' · ') + (c.length > 2 ? ' …' : ''), `data-a="edit-ev" data-id="${esc(e.id)}"`); }
   // 4. datos: personas sin correo (no pueden entrar) y lo demás del modo revisión, agrupado
   const ign = revIgn(), rev = L.revisarDatos().filter(x => !ign.has(x.k));
   const sinCorreo = rev.filter(x => /sin correo institucional/.test(x.txt));
