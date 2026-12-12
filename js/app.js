@@ -104,7 +104,7 @@ function vHoy() {
   const f = ui.fecha, r0 = L.resumenDia(f), w = L.semanaDe(f), sin = r0.afectados - r0.cubiertos, p = r0.afectados ? r0.cubiertos / r0.afectados : 1;
   // En «Ausencias y cobertura» solo quienes dejan clases ese día; los demás (asistentes, docentes sin horas lectivas ese día) van a «Actividades del día».
   const sinHoras = r0.aus.filter(a => !L.afectados({ ...a, jornada: 'AMBAS' }, f).length), r = { ...r0, aus: r0.aus.filter(a => !sinHoras.includes(a)) };
-  const ev = j => r.eventos.filter(e => j === 'M' ? e.jornada !== 'TARDE' : e.jornada === 'TARDE');
+  const ev = j => r.eventos.filter(e => j === 'M' ? e.jornada !== 'TARDE' : e.jornada === 'TARDE').sort((a, b) => L.ordenSec(a) - L.ordenSec(b)); // información primero, externas al final
   const evl = l => l.length ? l.map(e => evChip(e)).join('') : '<p class="muted sm">Sin actividades.</p>';
   return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? (n => `<button class="btn ${n ? 'pend-on' : ''}" data-a="pendientes">${ic(n ? 'alert' : 'check')} Acciones pendientes${n ? ` <i class="pend-n">${n}</i>` : ''}</button>`)(pendientes().length) + `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
     `<div class="grid3">
@@ -125,21 +125,22 @@ function vHoy() {
       </div>
     </div>`;
 }
-const evTools = e => `<div class="evt"><button data-a="ev-mv" data-id="${e.id}" data-n="-1" title="Día anterior" aria-label="Mover al día anterior">${ic('left')}</button><button data-a="ev-mv" data-id="${e.id}" data-n="1" title="Día siguiente" aria-label="Mover al día siguiente">${ic('right')}</button><select data-c="ev-sec" data-id="${e.id}" aria-label="Sección" title="Mover a otra sección">${SEC_OPC.map(([k, n]) => `<option value="${k}" ${L.seccionDe(e) === k ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="esp ${L.esEspecial(e) ? 'on' : ''}" data-a="ev-esp" data-id="${e.id}" title="Nota especial" aria-pressed="${L.esEspecial(e)}">! Nota</button><span class="grow"></span><button data-a="edit-ev" data-id="${e.id}" title="Editar">Editar</button><button class="del" data-a="ev-del" data-id="${e.id}" title="Eliminar" aria-label="Eliminar">${ic('x')}</button></div>`;
+const evTools = e => `<div class="evt"><button data-a="ev-mv" data-id="${e.id}" data-n="-1" title="Día anterior" aria-label="Mover al día anterior">${ic('left')}</button><button data-a="ev-mv" data-id="${e.id}" data-n="1" title="Día siguiente" aria-label="Mover al día siguiente">${ic('right')}</button><select data-c="ev-sec" data-id="${e.id}" aria-label="Sección" title="Mover a otra sección">${SEC_OPC.map(([k, n]) => `<option value="${k}" ${L.seccionDe(e) === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="grow"></span><button data-a="edit-ev" data-id="${e.id}" title="Editar">Editar</button><button class="del" data-a="ev-del" data-id="${e.id}" title="Eliminar" aria-label="Eliminar">${ic('x')}</button></div>`;
 // Color de una actividad fija igual que en la Semana: talleres celeste, reforzamiento amarillo, reuniones amarillo pálido, colaborativo PIE rosado.
 const kRut = m => m.categoria === 'TALLER_ACLE' ? 'tal' : m.categoria === 'REFORZAMIENTO' ? 'ref' : m.categoria === 'REUNION_FIJA' ? (L.tipoReunion(m) === 'PIE' ? 'pie' : 'func') : 'ext';
 const rutChip = m => `<div class="rut k-${kRut(m)}" ${adm() ? `data-a="edit-mat" data-id="${m.id}"` : 'data-a="nada"'} title="${esc(`${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' · ' + L.nombreEspacio(m.sala_id) : ''}`)}"><b>${m.ini}</b> ${esc(m.titulo)}</div>`;
 // Detalle por hora: cada línea "08:30 Ingreso a sala" se muestra con la hora destacada.
 // Clase de color de cada burbuja según su sección (vista semanal, Hoy y PDF).
-const K_SEC = { ESTUDIANTES: 'est', FUNCIONARIOS: 'func', EXTERNAS: 'ext' };
-/** Color de un evento: el mismo en el calendario mensual, la Semana, Hoy y el PDF (nota especial roja; si no, el de su sección). */
-const kEv = e => L.esEspecial(e) ? 'nota' : K_SEC[L.seccionDe(e)] || 'est';
+const K_SEC = { INFO: 'nota', ESTUDIANTES: 'est', UTP: 'func', PIE: 'pie', COLEGIO: 'col', EXTERNA: 'ext' };
+/** Color de un evento: el de su sección, igual en el calendario mensual, la Semana, Hoy y el PDF. */
+const kEv = e => K_SEC[L.seccionDe(e)] || 'est';
+const LEY_SEC = [['nota', 'Información'], ['est', 'Estudiantes'], ['func', 'UTP'], ['pie', 'PIE'], ['col', 'Colegio'], ['ext', 'Externa']];
 // Detalle con subsecciones: "== E. Media" se dibuja como separador punteado; cada línea muestra hora, curso, actividad y (lugar).
 const detalleHTML = d => { const it = L.parseDetalle(d); return it.length ? `<div class="det">${it.map(i => i.sub !== undefined ? `<div class="dsub">${esc(i.sub)}</div>` : `<div class="dit">${i.hora ? `<b>${esc(i.hora.replace('-', '–'))}</b> ` : ''}${esc(L.textoItem(i))}</div>`).join('')}</div>` : ''; };
 const horaEnTitulo = e => !!e.hora && String(e.titulo).replace('.', ':').includes(String(e.hora).slice(0, 5)); // "11:40 Carta de amor": no repetir la hora
 // En la semana la primera línea muestra solo la hora propia del evento (nunca una deducida del detalle: cada curso tiene la suya).
 const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}" ${e.detalle ? `title="${esc(L.parseDetalle(e.detalle).map(i => i.sub !== undefined ? '— ' + i.sub : [i.hora, L.textoItem(i)].filter(Boolean).join(' ')).join('\n').slice(0, 400))}"` : ''}>${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b></div>`
-  : `<div class="ev k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b>${L.enMensual(e) ? '<i class="tag mes" title="También aparece en el calendario mensual">mensual</i>' : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${e.cursos || e.espacio_id ? `<small>${esc([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · '))}</small>` : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
+  : `<div class="ev k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b>${L.enMensual(e) ? '<i class="tag mes" title="También aparece en el calendario mensual">mensual</i>' : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${!e.detalle && (e.cursos || e.espacio_id) ? `<small>${esc([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · '))}</small>` : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
 // Burbuja que agrupa varias líneas de un mismo tipo en un día (notas, cumpleaños, reforzamiento, talleres, reuniones, externas).
 const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}"><b class="gt">${titulo}</b>${lineas.join('')}</div>` : '';
 const linEv = e => `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${detalleHTML(e.detalle)}</div>`;
@@ -273,19 +274,19 @@ function boletin(l) {
   const dias = [0, 1, 2, 3, 4].map(i => L.addDias(l, i)), cum = L.cumplesEntre(l, L.addDias(l, 6));
   const ev = (e, pre) => [`   ${pre} ${e.hora ? e.hora + ' ' : ''}${e.titulo}${e.cursos ? ' (' + e.cursos + ')' : ''}${e.espacio_id ? ' — ' + L.nombreEspacio(e.espacio_id) : ''}`, ...lineasDet(e.detalle, '       ')];
   const mat = (t, ms) => ms.length ? [`   • ${t}:`, ...ms.map(m => `       ${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`)] : [];
-  for (const [barra, nombre] of [['ESTUDIANTES', 'ACTIVIDADES ESTUDIANTES'], ['FUNCIONARIOS', 'ACTIVIDADES FUNCIONARIOS'], ['TALLERES', 'TALLERES Y REFORZAMIENTOS']]) {
+  for (const [barra, nombre] of [['INFO', 'INFORMACIÓN'], ['ESTUDIANTES', 'ACTIVIDADES ESTUDIANTES'], ['FUNCIONARIOS', 'ACTIVIDADES FUNCIONARIOS'], ['TALLERES', 'TALLERES Y REFORZAMIENTOS']]) {
     ln.push(nombre);
     dias.forEach((f, i) => {
-      const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k && !L.esEspecial(e)), b = [];
-      if (barra !== 'TALLERES') evs.filter(e => L.esEspecial(e) && L.barraDe(L.seccionDe(e)) === barra).forEach(e => b.push(...ev(e, '[!]'))); // notas especiales primero
-      if (barra === 'ESTUDIANTES') {
+      const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k), b = [];
+      if (barra === 'INFO') { // información (plazos, feriados, cambios de horario) y cumpleaños
+        de('INFO').forEach(e => b.push(...ev(e, '[!]')));
         const cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f); if (cs.length) b.push('   ¡FELIZ CUMPLEAÑOS! ' + cs.map(c => L.nombreCumple(c)).join(', '));
-        de('ESTUDIANTES').forEach(e => b.push(...ev(e, '•')));
-      } else if (barra === 'TALLERES') { const rut = L.rutinaDe(f, { REFORZAMIENTO: 1, TALLER_ACLE: 1 });
+      } else if (barra === 'ESTUDIANTES') de('ESTUDIANTES').forEach(e => b.push(...ev(e, '•')));
+      else if (barra === 'TALLERES') { const rut = L.rutinaDe(f, { REFORZAMIENTO: 1, TALLER_ACLE: 1 });
         b.push(...mat('Reforzamiento', rut.filter(m => m.categoria === 'REFORZAMIENTO')), ...mat('Talleres extraescolares', rut.filter(m => m.categoria === 'TALLER_ACLE')));
       } else {
-        de('FUNCIONARIOS').forEach(e => b.push(...ev(e, '•'))); const reu = L.reunionesDia(f, evs).fijas; for (const [t, nombre] of L.ORDEN_REU) b.push(...mat(nombre, reu.filter(m => L.tipoReunion(m) === t)));
-        const x = de('EXTERNAS'); if (x.length) { b.push('   • Reuniones externas:'); x.forEach(e => b.push(...ev(e, '  -'))); }
+        ['UTP', 'PIE', 'COLEGIO'].flatMap(de).forEach(e => b.push(...ev(e, '•'))); const reu = L.reunionesDia(f, evs).fijas; for (const [t, nombre] of L.ORDEN_REU) b.push(...mat(nombre, reu.filter(m => L.tipoReunion(m) === t)));
+        const x = de('EXTERNA'); if (x.length) { b.push('   • Externas:'); x.forEach(e => b.push(...ev(e, '  -'))); }
       }
       if (b.length) ln.push(`  ${L.DIAS[i + 1].toUpperCase()} ${L.fechaCorta(f)}`, ...b);
     });
@@ -304,34 +305,32 @@ function mEnvio(titulo, o) {
 
 // ============ SEMANA ============
 function celdaSemana(f, i, barra, E, dups, cum) {
-  const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k && !L.esEspecial(e)), chips = l => l.map(e => evChip(e, E, dups.has(e.id))).join('');
+  const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k), chips = l => l.map(e => evChip(e, E, dups.has(e.id))).join('');
   let h = '';
-  if (barra === 'ESTUDIANTES' || barra === 'FUNCIONARIOS') { // 1. notas especiales de la sección (rojo pálido), siempre primero
-    const notas = evs.filter(e => L.esEspecial(e) && L.barraDe(L.seccionDe(e)) === barra);
-    h += E ? chips(notas) : grupo('nota', 'Nota especial', notas.map(linEv));
-  }
-  if (barra === 'ESTUDIANTES') {
-    const cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f);
-    h += grupo('cum', '🎂 ¡Feliz cumpleaños!', cs.map(c => `<button class="gl cumn" data-a="edit-cum" data-id="${c.id}">${L.dow(c.fecha) > 5 ? `<b>${L.DIAS[L.dow(c.fecha)].slice(0, 3)} ${+c.dia}</b> ` : ''}${esc(L.nombreCumple(c))}</button>`)); // 2. cumpleaños (naranja)
-    h += chips(de('ESTUDIANTES'));                                                                                 // 3. actividades (azul)
+  if (barra === 'INFO') { // bajo la fecha: información (plazos, feriados, cambios de horario) en rojo y cumpleaños
+    const info = de('INFO'), cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f);
+    h += E ? chips(info) : grupo('nota', 'Información', info.map(linEv));
+    h += grupo('cum', '🎂 ¡Feliz cumpleaños!', cs.map(c => `<button class="gl cumn" data-a="edit-cum" data-id="${c.id}">${L.dow(c.fecha) > 5 ? `<b>${L.DIAS[L.dow(c.fecha)].slice(0, 3)} ${+c.dia}</b> ` : ''}${esc(L.nombreCumple(c))}</button>`));
+  } else if (barra === 'ESTUDIANTES') {
+    h += chips(de('ESTUDIANTES'));                                                                                 // actividades con estudiantes (azul)
   } else if (barra === 'REF' || barra === 'TAL') { // al final del día, en sub-filas propias: así quedan alineados entre días
     const ref = barra === 'REF', rut = L.rutinaDe(f, ref ? { REFORZAMIENTO: 1 } : { TALLER_ACLE: 1 });
     h += ref ? grupo('ref', 'Reforzamiento', rut.map(m => linMat(m, /^reforzamiento\s+/i, f))) : grupo('tal', 'Talleres extraescolares', rut.map(m => linMat(m, /^taller(?:es)?\s+(de\s+)?/i, f)));
   } else {
     const R = L.reunionesDia(f, evs);
-    h += chips(R.otros);                                                                                       // 1. trabajo con funcionarios (amarillo pálido)
+    h += chips(R.otros);                                                                                       // 1. UTP (amarillo), PIE (rosado), colegio (verde), por hora
     // 2. reuniones: la del calendario (o la cambiada solo este día) es su propia burbuja con su título y sus líneas; la fija que cambia no se repite
     for (const [t, nombre] of L.ORDEN_REU) {
       const k = t === 'PIE' ? 'pie' : 'func', propias = R.reu.filter(x => x.tipo === t);
       h += E ? chips(propias.map(x => x.e)) : propias.map(x => burbujaReu(x, k)).join('');
       h += grupo(k, nombre, R.fijas.filter(m => L.tipoReunion(m) === t).map(m => linFija(m, f)));
     }
-    const ext = de('EXTERNAS'); h += E ? chips(ext) : grupo('ext', 'Reuniones externas', ext.map(linEv));         // 3. externas (gris)
+    const ext = de('EXTERNA'); h += E ? chips(ext) : grupo('ext', 'Externas', ext.map(linEv));                     // 3. externas (gris), siempre al final del día
   }
   const fija = barra === 'REF' || barra === 'TAL';
   const add = fija ? (adm() && barra === 'TAL' ? `<button class="add" data-a="nueva-mat" data-d="${i + 1}" aria-label="Agregar taller o reforzamiento">${ic('plus')}</button>` : '')
     : ed() ? `<button class="add" data-a="nuevo-ev" data-f="${f}" data-s="${barra}" aria-label="Agregar actividad">${ic('plus')}</button>` : '';
-  return `<div class="wk-cell ${fija ? 'fila-tal fila-' + barra.toLowerCase() : ''} ${i === 4 ? 'u' : ''}" ${fija ? '' : `data-drop="sec:${f}:${barra}"`}><span class="dlbl">${L.DIAS[i + 1]} ${L.fechaCorta(f)}</span>${h}${add}</div>`;
+  return `<div class="wk-cell ${fija ? 'fila-tal fila-' + barra.toLowerCase() : barra === 'INFO' ? 'fila-info' : ''} ${i === 4 ? 'u' : ''}" ${fija ? '' : `data-drop="sec:${f}:${barra}"`}><span class="dlbl">${L.DIAS[i + 1]} ${L.fechaCorta(f)}</span>${h}${add}</div>`;
 }
 function vSemana() {
   const l = lunes(), w = L.semanaDe(l), dis = ed() && w ? '' : 'disabled', E = ui.edit && ed();
@@ -341,14 +340,15 @@ function vSemana() {
   for (const f of dias) nev += L.eventosDe(f).length;
   let g = '<div class="wk2">' + dias.map((f, i) => { const n = L.ausenciasDe(f).length; return `<div class="wk-d ${f === L.hoy() ? 'today' : ''}" data-a="ir-dia" data-f="${f}"><b>${L.DIAS[i + 1]}</b><span>${L.fechaCorta(f)}</span>${n ? `<i class="tag pink">${n} aus.</i>` : ''}</div>`; }).join('');
   const hayRef = dias.some(f => L.rutinaDe(f, { REFORZAMIENTO: 1 }).length), hayTal = dias.some(f => L.rutinaDe(f, { TALLER_ACLE: 1 }).length);
-  for (const [barra, nombre] of [['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']]) {
-    if ((barra === 'REF' && !hayRef) || (barra === 'TAL' && !hayTal && !adm())) continue;
+  const hayInfo = E || dias.some((f, i) => L.eventosDe(f).some(L.esEspecial) || cum.some(c => i === 4 ? c.fecha >= f : c.fecha === f));
+  for (const [barra, nombre] of [['INFO', ''], ['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']]) {
+    if ((barra === 'INFO' && !hayInfo) || (barra === 'REF' && !hayRef) || (barra === 'TAL' && !hayTal && !adm())) continue;
     g += (nombre || (barra === 'TAL' && !hayRef) ? `<div class="secbar">${nombre || 'Talleres y reforzamientos'}</div>` : '') + dias.map((f, i) => celdaSemana(f, i, barra, E, dups, cum)).join('');
   }
   g += '</div>';
-  const ley = [['nota', 'Nota especial'], ['cum', 'Cumpleaños'], ['est', 'Actividad estudiantes'], ['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar'], ['func', 'Trabajo funcionarios'], ['pie', 'Trabajo colaborativo PIE'], ['ext', 'Reunión externa']];
+  const ley = [LEY_SEC[0], ['cum', 'Cumpleaños'], ...LEY_SEC.slice(1), ['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar']];
   return head(w ? L.etiquetaSemana(w) : 'Semana', `${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))} ${l.slice(0, 4)}${w ? ` · Semestre ${esc(w.semestre)}` : ' · fuera del año lectivo'}`, navFecha(7, 'Semana actual') + (ed() ? `<button class="btn ${E ? 'on' : ''}" data-a="modo-edit" aria-pressed="${E}">${E ? ic('check') + ' Terminar edición' : 'Modo edición'}</button><button class="btn" data-a="edit-cum" data-id="" data-f="${l}">🎂 Cumpleaños</button>` : '') + `<button class="btn" data-a="pdf">PDF carta</button><button class="btn dark" data-a="boletin">${ic('mail')} Boletín del viernes</button>`) +
-    (E ? `<div class="editbar">${ic('alert')}<div><b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). Las notas y las reuniones externas se separan en burbujas para editarlas. ${nev} actividades esta semana${ndup ? ` · <b>${ndup} posible${ndup > 1 ? 's' : ''} duplicado${ndup > 1 ? 's' : ''}</b> marcado${ndup > 1 ? 's' : ''} en amarillo` : ''}.</div></div>` : '') +
+    (E ? `<div class="editbar">${ic('alert')}<div><b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). La información y las actividades externas se separan en burbujas para editarlas. ${nev} actividades esta semana${ndup ? ` · <b>${ndup} posible${ndup > 1 ? 's' : ''} duplicado${ndup > 1 ? 's' : ''}</b> marcado${ndup > 1 ? 's' : ''} en amarillo` : ''}.</div></div>` : '') +
     `<div class="card nopad semana ${E ? 'editing' : ''}">${g}</div>
      <div class="legend semleg">${ley.map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}</div>`;
 }
@@ -370,20 +370,19 @@ function vCal() {
   if (!ui.mes) ui.mes = ui.fecha.slice(0, 7);
   const m = +ui.mes.slice(5) - 1, sems = Object.fromEntries(L.semanas().map(w => [w.inicio, w]));
   let d = L.lunesDe(`${ui.mes}-01`), g = L.DIAS.slice(1).map(x => `<div class="cal-h">${x.slice(0, 3)}</div>`).join('');
-  const evs = {}; for (const e of all('eventos')) if (!ui.area || e.area === ui.area) (evs[e.fecha] = evs[e.fecha] || []).push(e);
   do {
     for (let i = 0; i < 7; i++, d = L.addDias(d, 1)) {
-      const en = L.pd(d).getUTCMonth() === m, w = i === 0 && sems[d], list = L.eventosDe(d).filter(e => L.enMensual(e) && (!ui.area || e.area === ui.area)), rut = ui.rutMes && en && !ui.area ? (q => L.rutinaDe(d, { TALLER_ACLE: 1, REFORZAMIENTO: 1, REUNION_FIJA: 1 }).filter(m => m.categoria !== 'REUNION_FIJA' || q.has(m.id)))(new Set(L.reunionesDia(d).fijas.map(m => m.id))) : [];
+      const en = L.pd(d).getUTCMonth() === m, w = i === 0 && sems[d], list = L.eventosDe(d).filter(e => L.enMensual(e) && (!ui.secMes || L.seccionDe(e) === ui.secMes)).sort((a, b) => L.ordenSec(a) - L.ordenSec(b)), rut = ui.rutMes && en && !ui.secMes ? (q => L.rutinaDe(d, { TALLER_ACLE: 1, REFORZAMIENTO: 1, REUNION_FIJA: 1 }).filter(m => m.categoria !== 'REUNION_FIJA' || q.has(m.id)))(new Set(L.reunionesDia(d).fijas.map(m => m.id))) : [];
       g += `<div class="cal-d ${en ? '' : 'out'} ${d === L.hoy() ? 'today' : ''} ${i > 4 ? 'we' : ''} ${en && !list.length && !rut.length ? 'vac' : ''}" data-drop="dia:${d}" data-a="nuevo-ev" data-f="${d}" data-m="SI"><div class="cal-n"><span>${L.pd(d).getUTCDate()}<em> ${L.DIAS[i + 1]}</em></span>${w ? `<i class="tag ${w.num ? 'blue' : 'gray'}">${w.num ? 'S' + w.num : 'Receso'}</i>` : ''}</div>${list.map(e => evChip(e, false, false, true)).join('')}${rut.length ? `<div class="rutbox"><span class="rutlbl">Rutina</span>${rut.map(rutChip).join('')}</div>` : ''}</div>`;
     }
   } while (L.pd(d).getUTCMonth() === m);
   const cnt = {}; for (const e of all('eventos')) if (L.enMensual(e)) cnt[e.fecha.slice(0, 7)] = (cnt[e.fecha.slice(0, 7)] || 0) + 1;
   return head(`${L.MESES[m]} ${y}`, `${cnt[ui.mes] || 0} evento${cnt[ui.mes] === 1 ? "" : "s"} este mes · arrastra un evento para cambiarlo de día`, ed() ? `<button class="btn dark" data-a="nuevo-ev" data-m="SI" data-f="${ui.mes === L.hoy().slice(0, 7) ? L.hoy() : ui.mes + '-01'}">${ic('plus')} Nuevo evento</button>` : '') +
     `<div class="pills scroll">${L.MESES.map((n, i) => i < 2 ? '' : `<button class="pill ${i === m ? 'on' : ''}" data-a="mes" data-m="${y}-${String(i + 1).padStart(2, '0')}">${n.slice(0, 3)}<i>${cnt[`${y}-${String(i + 1).padStart(2, '0')}`] || ''}</i></button>`).join('')}</div>
-     <div class="pills scroll"><button class="pill sm ${ui.area ? '' : 'on'}" data-a="area" data-v="">Todas las áreas</button>${Object.keys(L.AREAS).map(a => `<button class="pill sm ${ui.area === a ? 'on' : ''}" data-a="area" data-v="${a}">${a === 'Direccion' ? 'Dirección' : a}</button>`).join('')}</div>
+     <div class="pills scroll"><button class="pill sm ${ui.secMes ? '' : 'on'}" data-a="sec-mes" data-v="">Todas las secciones</button>${Object.entries(L.SECCIONES).map(([k, n]) => `<button class="pill sm ${ui.secMes === k ? 'on' : ''}" data-a="sec-mes" data-v="${k}"><i class="sw k-${K_SEC[k]}"></i>${n}</button>`).join('')}</div>
      <div class="pills scroll"><button class="pill sm ${ui.rutMes ? 'on' : ''}" data-a="rut-mes" aria-pressed="${ui.rutMes}">${ui.rutMes ? 'Ocultar' : 'Mostrar'} rutina semanal</button><span class="muted sm">El mensual muestra solo actividades específicas; la rutina (reuniones fijas, talleres y reforzamientos) está en la vista Semana.</span></div>
      <div class="card nopad"><div class="cal">${g}</div></div>
-     <div class="legend semleg">${[['nota', 'Nota especial'], ['est', 'Actividad estudiantes'], ['func', 'Trabajo funcionarios'], ['ext', 'Reunión externa']].concat(ui.rutMes ? [['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar'], ['pie', 'Trabajo colaborativo PIE']] : []).map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}<span>Mismos colores que la vista Semana</span></div>`;
+     <div class="legend semleg">${LEY_SEC.concat(ui.rutMes ? [['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar']] : []).map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}<span>Mismos colores que la vista Semana</span></div>`;
 }
 
 // ============ HORARIOS (con espacios, actividades permanentes y licencias) ============
@@ -740,38 +739,48 @@ function mCrud(t, id, pre) {
 const pie = (existe, f, extra) => `${existe ? `<button class="btn danger" data-a="borrar" data-f="${f}">Eliminar</button>` : ''}<span class="grow"></span>${extra || ''}<button class="btn dark" data-a="guardar" data-f="${f}">Guardar</button>`;
 
 // ============ modales de dominio ============
-const EV_DET = ['area', 'cursos', 'espacio_id', 'responsable'];
-const SEC_OPC = [['ESTUDIANTES', 'Estudiantes'], ['FUNCIONARIOS', 'Funcionarios'], ['EXTERNAS', 'Externa']];
-// Editor del detalle: filas de hora · curso · actividad · lugar, y subsecciones (p. ej. por ciclo) que se separan con línea punteada.
+const SEC_OPC = Object.entries(L.SECCIONES);
+// Editor de «Detalles»: líneas de hora · curso (o ciclo) · actividad · lugar, y subsecciones (p. ej. por ciclo) con línea punteada.
+// Curso y lugar se eligen de una lista o se escriben; ▲ ▼ mueven la línea o la subsección.
+const movDet = `<span class="dmv"><button type="button" class="ibtn sm" data-a="det-mv" data-n="-1" aria-label="Subir" title="Subir">▲</button><button type="button" class="ibtn sm" data-a="det-mv" data-n="1" aria-label="Bajar" title="Bajar">▼</button></span>`;
 const filaDet = i => i.sub !== undefined
-  ? `<div class="drow dsubrow"><input data-f="sub" value="${esc(i.sub)}" placeholder="Subsección (ej.: E. Media, 1° Ciclo)" aria-label="Subsección"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`
-  : `<div class="drow"><input data-f="hora" value="${esc(i.hora || '')}" placeholder="Hora" aria-label="Hora" class="dh"><input data-f="curso" value="${esc(i.curso || '')}" placeholder="Curso" aria-label="Curso"><input data-f="act" value="${esc(i.act || '')}" placeholder="Actividad" aria-label="Actividad"><input data-f="lugar" value="${esc(i.lugar || '')}" placeholder="Lugar" aria-label="Lugar"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`;
-const editorDet = d => `<div class="detedit"><div class="dhead"><b>Detalle por curso u horario</b><span class="muted sm">Opcional. Si cada curso o ciclo tiene su propio horario, deja vacío el Horario de arriba y agrega una subsección por ciclo.</span></div>
+  ? `<div class="drow dsubrow">${movDet}<input data-f="sub" value="${esc(i.sub)}" placeholder="Subsección (ej.: E. Media, 1° Ciclo)" aria-label="Subsección"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`
+  : `<div class="drow">${movDet}<input data-f="hora" value="${esc(i.hora || '')}" placeholder="Hora" aria-label="Hora" class="dh"><input data-f="curso" list="dl-dcur" value="${esc(i.curso || '')}" placeholder="Curso o ciclo" aria-label="Curso o ciclo" autocomplete="off"><input data-f="act" value="${esc(i.act || '')}" placeholder="Actividad" aria-label="Actividad"><input data-f="lugar" list="dl-lugar" value="${esc(i.lugar || '')}" placeholder="Lugar" aria-label="Lugar" autocomplete="off"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`;
+// Con estudiantes se eligen cursos; en las secciones de funcionarios, ciclos.
+const opcCurso = sec => (sec === 'ESTUDIANTES' || sec === 'INFO' ? [...cursosOrd().map(c => c.id), 'Todos los cursos', ...L.CICLOS] : [...L.CICLOS, 'Todos los ciclos']).map(v => `<option value="${esc(v)}">`).join('');
+const opcLugar = () => all('espacios').slice().sort(L.porOrdenEsp).map(x => `<option value="${esc(x.nombre)}">`).join('');
+const editorDet = (d, sec) => `<div class="detedit"><div class="dhead"><b>Detalles</b><span class="muted sm">Cada línea: hora, curso o ciclo, actividad y lugar (elige de la lista o escribe). Si cada curso o ciclo tiene su propio horario, deja vacío el Horario de arriba y agrega una subsección por ciclo.</span></div>
   <div class="drows">${L.parseDetalle(d).map(filaDet).join('')}</div>
   <div class="row sm"><button type="button" class="btn sm" data-a="det-add" data-t="item">${ic('plus')} Línea</button><button type="button" class="btn sm" data-a="det-add" data-t="sub">${ic('plus')} Subsección (línea punteada)</button></div>
+  <datalist id="dl-dcur">${opcCurso(sec)}</datalist><datalist id="dl-lugar">${opcLugar()}</datalist>
   <input type="hidden" name="detalle" value="${esc(d || '')}"></div>`;
 function syncDet(form) { const h = form && form.querySelector('[name=detalle]'); if (!h) return; h.value = L.serializarDetalle([...form.querySelectorAll('.drow')].map(r => { const v = k => (r.querySelector(`[data-f=${k}]`) || {}).value || ''; return r.classList.contains('dsubrow') ? { sub: v('sub') } : { hora: v('hora').trim(), curso: v('curso'), act: v('act'), lugar: v('lugar') }; }).filter(i => i.sub !== undefined ? i.sub.trim() : (i.hora || i.curso || i.act || i.lugar))); }
+/** Los cursos y el espacio que antes iban en su propio campo pasan a una línea del detalle (si no estaban ya ahí). */
+function detalleConFicha(e) {
+  const its = L.parseDetalle(e.detalle), lug = L.nombreEspacio(e.espacio_id) || '', cur = String(e.cursos || '').trim();
+  const tiene = (k, v) => its.some(i => i.sub === undefined && L.norm(i[k]) === L.norm(v));
+  const c = cur && !tiene('curso', cur) && !its.some(i => i.curso) ? cur : '', l = lug && !tiene('lugar', lug) ? lug : '';
+  return c || l ? L.serializarDetalle([{ hora: '', curso: c, act: '', lugar: l }, ...its]) : e.detalle || '';
+}
 function mEvento(id, pre) {
-  const e0 = get('eventos', id) || { fecha: ui.fecha, jornada: 'AMBAS', area: 'UTP', seccion: 'ESTUDIANTES', mensual: 'NO', ...pre }, e = { ...e0, seccion: L.seccionDe(e0), especial: L.esEspecial(e0) ? 'SI' : 'NO' };
+  const e0 = get('eventos', id) || { fecha: ui.fecha, seccion: 'ESTUDIANTES', mensual: 'NO', ...pre }, e = { ...e0, seccion: L.seccionDe(e0), detalle: detalleConFicha(e0) };
   if (!ed() && !id) return;
-  const n = EV_DET.filter(k => e[k] && !(k === 'area' && e.area === 'UTP')).length, abrir = !!pre && !!pre.espacio_id;
   modal(id ? 'Editar evento' : 'Nuevo evento', `<form class="form" data-form="ev" data-id="${esc(id || '')}" ${!id && pre && pre.origen ? `data-origen="${esc(pre.origen)}"` : ''}>${campos([
     { k: 'titulo', label: 'Actividad', req: 1, ph: 'Ej.: Ensayo SIMCE 4° básicos' }, { k: 'fecha', label: 'Fecha', type: 'date', req: 1, w: 'half' }, { k: 'hora', label: 'Horario', ph: '09:00-10:30 (vacío = sin hora)', w: 'half', max: 20 },
-    { k: 'seccion', label: 'Sección en la semana', type: 'seg', options: SEC_OPC },
-    { k: 'especial', label: '', type: 'check', texto: 'Nota especial (plazo, feriado, cambio de horario): va primero y en rojo en su sección' },
+    { k: 'seccion', label: 'Sección', type: 'seg', options: SEC_OPC, hint: 'Información: plazos, feriados y cambios de horario (en rojo bajo la fecha). UTP, PIE, Colegio (convivencia, ACLE y dirección) y Externa son actividades con funcionarios; las externas van al final del día.' },
     { k: 'mensual', label: '¿Aparece en el calendario mensual?', type: 'seg', options: [['SI', 'Sí, es un hito del mes'], ['NO', 'No, solo en la semana']] }], e)}
-    ${editorDet(e.detalle)}
-    <button type="button" class="more" data-a="mas-det" aria-expanded="${abrir}">${abrir ? 'Ocultar detalles' : 'Todos los detalles'}${n ? ` <i>${n}</i>` : ''}</button>
-    <div class="det" ${abrir ? '' : 'hidden'}>${campos([
-    { k: 'jornada', label: 'Jornada (se ajusta sola al escribir el horario)', type: 'seg', options: [['MANANA', 'Mañana'], ['TARDE', 'Tarde'], ['AMBAS', 'Todo el día']] },
-    { k: 'area', label: 'Área', type: 'select', options: Object.keys(L.AREAS).map(a => [a, a === 'Direccion' ? 'Dirección' : a]), w: 'half' }, { k: 'responsable', label: 'Responsable', list: 'dl-func', w: 'half' },
-    { k: 'cursos', label: 'Cursos involucrados', ph: 'Ej.: 2° MEDIO A, 4° BÁSICO B · o "Todos" · o un ciclo', hint: 'Los cursos nombrados verán una alerta en su horario.' },
-    { k: 'espacio_id', label: 'Espacio físico', type: 'select', options: optEsp() }], e)}</div>
+    ${editorDet(e.detalle, e.seccion)}
     <div id="colis"></div></form>`,
-    ed() ? pie(!!id, 'ev', id ? `<button class="btn" data-a="duplicar">Duplicar +7 días</button>` : '') : '');
+    ed() ? pie(!!id, 'ev', id ? `<button class="btn" data-a="duplicar">Duplicar +7 días</button>` : '') : '', 'wide');
   avisoColision();
 }
-function avisoColision() { const f = $('[data-form=ev]'); if (!f) return; const o = leerForm(f); o.id = f.dataset.id; const c = L.colisiones(o); $('#colis').innerHTML = c.length ? `<div class="alert pink">${ic('alert')}<div><b>Posible choque de espacio</b><br>${c.slice(0, 4).map(esc).join('<br>')}${c.length > 4 ? `<br>…y ${c.length - 4} más` : ''}</div></div>` : ''; }
+/** «Cosas por resolver» del evento que se edita: lugares ocupados (otra actividad, clase, actividad fija o reserva) y cursos con evaluación ese día. */
+function avisoColision() {
+  const f = $('[data-form=ev]'); if (!f) return; syncDet(f); const o = leerForm(f); o.id = f.dataset.id;
+  const dl = $('#dl-dcur'), sec = o.seccion || 'ESTUDIANTES'; if (dl && dl.dataset.s !== sec) { dl.innerHTML = opcCurso(sec); dl.dataset.s = sec; }
+  const lug = L.colisiones(o), ev = L.evaluacionesCruzadas(o), lista = (t, l) => l.length ? `<b>${t}</b><br>${l.slice(0, 5).map(esc).join('<br>')}${l.length > 5 ? `<br>…y ${l.length - 5} más` : ''}` : '';
+  $('#colis').innerHTML = lug.length || ev.length ? `<div class="alert pink">${ic('alert')}<div><b class="pr-t">Cosas por resolver</b><br>${[lista('Lugar ocupado', lug), lista('Curso con evaluación ese día', ev)].filter(Boolean).join('<br>')}</div></div>` : '';
+}
 /** Cursos sin clases (salida pedagógica, cierre anticipado del año…): sus profesores quedan libres esas horas. */
 function mSusp(id) {
   const x = get('suspensiones', id) || { fecha: ui.fecha, hasta: ui.fecha, jornada: 'AMBAS', cursos: '' }, sel = new Set(String(x.cursos || '').split(',').map(c => c.trim()));
@@ -829,7 +838,7 @@ function guardar(f) {
   const form0 = $(`[data-form=${f}]`); if (f === 'ev') syncDet(form0);
   const form = form0, o = leerForm(form), id = form.dataset.id;
   const falta = [...form.querySelectorAll('[required]')].find(el => !el.value.trim()); if (falta) { falta.focus(); return toast('Completa los campos obligatorios', 'err'); }
-  if (f === 'ev') { const prev = { ...(get('eventos', id) || { origen: form0.dataset.origen || 'App' }) }; delete prev.nota; delete prev.tipo; put('eventos', { ...prev, ...o, id: id || S.uid('EV') }); ui.fecha = o.fecha; if (ui.view === 'calendario') ui.mes = o.fecha.slice(0, 7); }
+  if (f === 'ev') { const prev = { ...(get('eventos', id) || { origen: form0.dataset.origen || 'App' }) }; delete prev.nota; delete prev.tipo; put('eventos', L.completarEvento({ ...prev, ...o, id: id || S.uid('EV') })); ui.fecha = o.fecha; if (ui.view === 'calendario') ui.mes = o.fecha.slice(0, 7); }
   else if (f === 'aus') {
     if (o.hasta && o.hasta < o.fecha) return toast('La fecha "hasta" es anterior al inicio', 'err');
     if (o.jornada === 'HORAS') { if (!(o.h_ini && o.h_fin && L.tmin(o.h_fin) > L.tmin(o.h_ini))) return toast('Indica la hora de inicio y de término de la ausencia', 'err'); o.jornada = o.h_ini + '-' + o.h_fin; }
@@ -942,9 +951,9 @@ const D = DC.crear({ ui, head, navFecha, nc, materia, cursoCorto, lunes, cursosO
 const A = {
   ...D.acciones,
   'modo-edit': () => { ui.edit = !ui.edit; },
-  'ev-esp': el => { const e = get('eventos', el.dataset.id); if (e && ed()) put('eventos', { ...e, especial: L.esEspecial(e) ? 'NO' : 'SI' }); },
   'det-add': el => { const c = el.closest('.detedit').querySelector('.drows'); c.insertAdjacentHTML('beforeend', filaDet(el.dataset.t === 'sub' ? { sub: '' } : {})); const n = c.lastElementChild.querySelector('input'); if (n) n.focus(); },
-  'det-del': el => el.closest('.drow').remove(),
+  'det-del': el => { el.closest('.drow').remove(); avisoColision(); },
+  'det-mv': el => { const r = el.closest('.drow'), o = +el.dataset.n < 0 ? r.previousElementSibling : r.nextElementSibling; if (!o) return; if (+el.dataset.n < 0) o.before(r); else o.after(r); el.focus(); avisoColision(); },
   'rut-mes': () => { ui.rutMes = !ui.rutMes; },
   'nueva-mat': el => { if (adm()) mCrud('matriz', '', { dia: +el.dataset.d, categoria: el.dataset.c || 'TALLER_ACLE' }); },
   hsec: el => { ui.hSec = el.dataset.v; },
@@ -975,7 +984,7 @@ const A = {
   'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { cerrarModal(); ui.fecha = el.dataset.f; location.hash = '#hoy'; },
   'ir-aus': () => { if (irAus) { ui.fecha = L.proximoHabil(irAus); location.hash = '#hoy'; } },
   'nueva-susp': () => mSusp(), 'edit-susp': el => mSusp(el.dataset.id),
-  'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.j ? { jornada: el.dataset.j } : {}), ...(el.dataset.s ? { seccion: el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
+  'nueva-aus': () => mAusencia(), 'edit-aus': el => mAusencia(el.dataset.id), 'nuevo-ev': el => { if (ed()) mEvento('', { fecha: el.dataset.f, ...(el.dataset.j ? { jornada: el.dataset.j } : {}), ...(el.dataset.s ? { seccion: el.dataset.s === 'FUNCIONARIOS' ? 'UTP' : el.dataset.s } : {}), mensual: el.dataset.m === 'SI' ? 'SI' : 'NO', ...(el.dataset.e ? { espacio_id: el.dataset.e } : {}) }); }, 'edit-ev': el => mEvento(el.dataset.id),
   'edit-mat': el => adm() ? mCrud('matriz', el.dataset.id) : null, pendientes: () => mPendientes(),
   'pend-rev': el => { cerrarModal(); ui.revG = el.dataset.g; ui.revS = ''; ui.revN = 0; location.hash = '#revision'; }, 'mat-fin': () => { ui.matFin = !ui.matFin; },
   'cambiar-fija': el => { const m = get('matriz', el.dataset.id), f = el.dataset.f; if (!m || !ed()) return;
@@ -991,10 +1000,10 @@ const A = {
     if (m.desde && hasta < m.desde) { del('matriz', m.id); cerrarModal(); return toast('No alcanzó a hacerse: eliminada', '', ['Deshacer', 'deshacer']); }
     put('matriz', { ...m, hasta, sin: L.sinFechas(m).filter(x => x <= hasta).join(',') }); cerrarModal(); toast(`Deja de hacerse desde el ${L.fechaCorta(d)}; las semanas anteriores la siguen mostrando`, 'ok', ['Deshacer', 'deshacer']); },
   'fija-dia': el => { const m = get('matriz', el.dataset.id); if (!m) return; cerrarModal();
-    mEvento('', { fecha: el.dataset.f, titulo: m.titulo, hora: `${m.ini}-${m.fin}`, jornada: L.jornadaDe(m.ini), seccion: 'FUNCIONARIOS', mensual: 'NO', espacio_id: m.sala_id || '', origen: L.origenFija(m) }); }, 'edit-esp': el => mCrud('espacios', el.dataset.id), 'ver-esp': el => mEspacio(el.dataset.id), crud: el => mCrud(el.dataset.t, el.dataset.id),
+    mEvento('', { fecha: el.dataset.f, titulo: m.titulo, hora: `${m.ini}-${m.fin}`, jornada: L.jornadaDe(m.ini), seccion: L.tipoReunion(m) === 'PIE' ? 'PIE' : 'UTP', mensual: 'NO', espacio_id: m.sala_id || '', origen: L.origenFija(m) }); }, 'edit-esp': el => mCrud('espacios', el.dataset.id), 'ver-esp': el => mEspacio(el.dataset.id), crud: el => mCrud(el.dataset.t, el.dataset.id),
   'edit-blq': el => mBloque(el.dataset.id), 'nuevo-blq': el => { const r = L.BLOQUES.find(x => x.c === el.dataset.c); mBloque('', { dia: +el.dataset.d, ini: r.i, fin: r.f, ...(ui.hTab === 'curso' ? { curso_id: ui.curso, sala_id: (get('cursos', ui.curso) || {}).sala_id } : { func_id: ui.func }) }); },
   guardar: el => guardar(el.dataset.f), borrar: el => borrar(el, el.dataset.f),
-  duplicar: () => { const f = $('[data-form=ev]'); syncDet(f); const o = leerForm(f); put('eventos', { ...o, id: S.uid('EV'), fecha: L.addDias(o.fecha, 7) }); cerrarModal(); toast(`Duplicado al ${L.fechaCorta(L.addDias(o.fecha, 7))}`, 'ok'); },
+  duplicar: () => { const f = $('[data-form=ev]'); syncDet(f); const o = leerForm(f); put('eventos', L.completarEvento({ ...o, id: S.uid('EV'), fecha: L.addDias(o.fecha, 7) })); cerrarModal(); toast(`Duplicado al ${L.fechaCorta(L.addDias(o.fecha, 7))}`, 'ok'); },
   cubrir: el => { const id = el.dataset.id, k = el.dataset.k, n = el.dataset.n, listo = () => { setCob(id, k, n); if ($('#modal-root').firstChild) cerrarModal(); };
     const ch = choquesClaves(get('ausencias', id), k, n); if (ch.length) confirmarOcupacion(ch, listo); else listo(); },
   'conf-ok': () => { const f = confOk; confOk = null; cerrarModal(); if (f) f(); }, 'conf-no': () => { confOk = null; cerrarModal(); },
@@ -1020,7 +1029,7 @@ const A = {
   'parte-png': async () => { const cv = await parteImagen(mEnvio.o.datos), a = document.createElement('a'); a.href = URL.createObjectURL(await pngDe(cv)); a.download = `Parte_diario_${ui.fecha}.png`; document.body.appendChild(a); a.click(); a.remove(); },
   'parte-img': async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': parteImagen(mEnvio.o.datos).then(pngDe) })]); toast('Imagen copiada: pégala en el correo', 'ok'); } catch { toast('Este navegador no permite copiar imágenes aquí: usa «Descargar imagen» y adjúntala', 'err'); } }, boletin: () => mEnvio('Boletín semanal', boletin(lunes())),
   'copiar-txt': () => copiar(mEnvio.o.texto), 'copiar-html': () => copiar(mEnvio.o.texto, mEnvio.o.html),
-  mes: el => ui.mes = el.dataset.m, area: el => ui.area = el.dataset.v, htab: el => ui.hTab = el.dataset.v, ciclo: el => { ui.ciclo = el.dataset.v; ui.curso = ''; }, curso: el => ui.curso = el.dataset.v,
+  mes: el => ui.mes = el.dataset.m, 'sec-mes': el => ui.secMes = el.dataset.v, htab: el => ui.hTab = el.dataset.v, ciclo: el => { ui.ciclo = el.dataset.v; ui.curso = ''; }, curso: el => ui.curso = el.dataset.v,
   'ver-curso': el => { ui.curso = el.dataset.id; ui.hTab = 'curso'; }, sabdia: el => ui.sabDia = +el.dataset.v, sabj: el => ui.sabJ = el.dataset.v, edif: el => ui.edificio = el.dataset.v, 'esp-ord': () => { ui.espOrd = !ui.espOrd; }, 'rev-fix': el => revFix(el.dataset.t, el.dataset.id), 'rev-g': el => { ui.revG = el.dataset.v; ui.revN = 0; }, 'rev-s': el => { ui.revS = el.dataset.v; ui.revN = 0; }, 'rev-mas': () => { ui.revN = (ui.revN || 60) + 60; }, 'rev-ign-ver': () => { ui.revIgn = !ui.revIgn; },
   'rev-ign': el => { const s = revIgn(), k = el.dataset.k; if (s.has(k)) s.delete(k); else s.add(k); try { localStorage.setItem(REV_IGN, JSON.stringify([...s])); } catch { } }, 'ver-sol': el => mSolicitud(el.dataset.id), 'sol-aprobar': el => resolverSol(el.dataset.id, true), 'sol-rechazar': el => resolverSol(el.dataset.id, false), 'esp-mover': el => moverEsp(el.dataset.id, '', +el.dataset.n), cfg: el => { ui.cfg = el.dataset.v; ui.q = ''; },
   exportar: () => exportarLibro().catch(e => toast(e.message, 'err')), sync: () => S.sincronizar(), 'recargar-todo': () => { S.recargarTodo(); toast('Descargando la Hoja completa…'); }, relogin: () => { $('#login').hidden = false; },
@@ -1045,7 +1054,7 @@ document.addEventListener('change', e => {
   else if (c === 'esp-ubic') { const x = get('espacios', el.dataset.id); if (x && adm() && (x.ubicacion || '') !== el.value.trim()) { put('espacios', { ...x, ubicacion: el.value.trim() }); toast('Ubicación guardada', 'ok'); } }
   else if (el.dataset && (el.dataset.pe || el.dataset.sp || el.dataset.spm || el.dataset.spf)) { if (D.alEscribir(el)) pedir(); }
   else if (P.cambioPlan(el)) pedir();
-  else if (c === 'ev-sec') { const e = get('eventos', el.dataset.id); if (e && ed()) { put('eventos', { ...e, seccion: el.value }); toast('Movido a ' + L.SECCIONES[el.value].toLowerCase(), 'ok'); } }
+  else if (c === 'ev-sec') { const e = get('eventos', el.dataset.id); if (e && ed()) { put('eventos', { ...e, seccion: el.value, especial: '', area: '' }); toast('Movido a ' + L.SECCIONES[el.value].toLowerCase(), 'ok'); } }
   else if (c === 'import') { const file = el.files[0]; if (!file) return; if (file.size > 15e6) return toast('Archivo demasiado grande', 'err'); toast('Importando…'); importarArchivo(file).then(m => { toast(m, 'ok'); pedir(); }).catch(err => toast(err.message || 'No se pudo importar', 'err')); el.value = ''; }
   if (el.closest('[data-form=ev]')) avisoColision(); if (el.closest('[data-form=aus]')) previaAusencia();
   if (el.name === 'rp-modo') { const t = el.closest('form').querySelector('.rp-todo'); t.hidden = el.value !== 'contratado'; if (!t.hidden) t.querySelector('input').focus(); }
@@ -1068,7 +1077,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
 document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarModal(); });
 initDrag((src, dst) => {
   const [k, id] = src.split(':'), d = dst.split(':');
-  if (k === 'ev' && ed()) { const e = get('eventos', id); if (!e) return; if (d[0] === 'dia' && e.fecha !== d[1]) { put('eventos', { ...e, fecha: d[1] }); toast(`Movido al ${L.fechaCorta(d[1])}`, 'ok'); } else if (d[0] === 'sec') { const act = L.seccionDe(e), sec = L.barraDe(act) === d[2] ? act : d[2]; if (e.fecha !== d[1] || sec !== act) { put('eventos', { ...e, fecha: d[1], seccion: sec }); toast(`Movido a ${L.DIAS[L.dow(d[1])].toLowerCase()} · ${L.SECCIONES[sec].toLowerCase()}`, 'ok'); } } }
+  if (k === 'ev' && ed()) { const e = get('eventos', id); if (!e) return; if (d[0] === 'dia' && e.fecha !== d[1]) { put('eventos', { ...e, fecha: d[1] }); toast(`Movido al ${L.fechaCorta(d[1])}`, 'ok'); } else if (d[0] === 'sec') { const act = L.seccionDe(e), sec = L.barraDe(act) === d[2] ? act : d[2] === 'FUNCIONARIOS' ? 'UTP' : d[2]; if (e.fecha !== d[1] || sec !== act) { put('eventos', { ...e, fecha: d[1], seccion: sec, especial: '', area: '' }); toast(`Movido a ${L.DIAS[L.dow(d[1])].toLowerCase()} · ${L.SECCIONES[sec].toLowerCase()}`, 'ok'); } } }
   else if ((k === 'hc' || k === 'hf') && d[0] === k) swap(k, src, dst);
   else if (k === 'esp' && d[0] === 'esp' && adm()) moverEsp(id, d[1]);
 });
@@ -1085,19 +1094,16 @@ function inicioDoc() { try { return localStorage.getItem('sigutp:inicio-doc') ==
 function ruta() { let h = location.hash.slice(1); if (h === 'espacios') { h = 'horarios'; ui.hSec = 'esp'; } ui.view = S.esDocente() ? (DOC_RUTAS.includes(h) ? h : 'mi-dia') : (VISTAS.some(v => v[0] === h) || DOC_RUTAS.includes(h) || h === 'config' || h === 'plan' || h === 'revision' ? h : 'hoy'); cerrarModal(); render(); window.scrollTo(0, 0); }
 S.cargarLocal();
 if (S.puedeEditar()) {
-  const mig = all('eventos').map(L.migrarEvento).filter(Boolean); if (mig.length) S.bulk('eventos', mig); // nombres de columnas anteriores
+  const mig = all('eventos').map(L.migrarEvento).filter(Boolean); if (mig.length) S.bulk('eventos', mig); // nombres de columnas anteriores; secciones antiguas (área, nota especial) → secciones nuevas
   const tal = all('matriz').filter(m => m.categoria === 'TALLER_ACLE' && L.sinTaller(m.titulo) !== m.titulo && /^\s*taller(?:es)?\s/i.test(m.titulo)).map(m => ({ ...m, titulo: L.sinTaller(m.titulo) }));
   if (tal.length && S.esAdmin()) S.bulk('matriz', tal); // los talleres se nombran sin la palabra "Taller"
-  let hecho = false; try { hecho = localStorage.getItem('sigutp:mig-nota') === '1'; } catch { }
-  if (!hecho) { // v6: plazos, feriados y cambios de horario pasan a "Nota especial" (una vez; después manda lo que edite el usuario)
-    const notas = all('eventos').filter(e => !e.especial && L.RE_NOTA.test(L.norm(e.titulo))).map(e => ({ ...e, especial: 'SI' }));
-    if (notas.length) S.bulk('eventos', notas); if (all('eventos').length) try { localStorage.setItem('sigutp:mig-nota', '1'); } catch { }
-  }
 }
 /** Corrige la base ya cargada (una vez, al abrir o al recibir datos de la nube): salas de mañana y tarde que son la misma. */
 let migrandoSalas = false, tSalas = 0;
 function migrarSalas() {
-  if (!S.esAdmin() || migrandoSalas) return;
+  if (migrandoSalas) return;
+  if (S.puedeEditar()) { const mig = all('eventos').map(L.migrarEvento).filter(Boolean); if (mig.length) { migrandoSalas = true; try { S.bulk('eventos', mig); } finally { migrandoSalas = false; } } } // secciones antiguas que lleguen de la nube
+  if (!S.esAdmin()) return;
   const u = L.unificarSalas({ espacios: all('espacios'), bloques: all('bloques'), cursos: all('cursos'), matriz: all('matriz'), eventos: all('eventos') }); if (!u) return;
   migrandoSalas = true;
   try { S.bulk('espacios', u.espacios); for (const t in u.refs) if (u.refs[t].length) S.bulk(t, u.refs[t]); for (const id of u.borrar) S.del('espacios', id); } finally { migrandoSalas = false; }

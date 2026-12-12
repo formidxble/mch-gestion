@@ -30,9 +30,9 @@ export function columnas(anio) {
   const cols = []; for (let d = ini; d <= fin; d = L.addDias(d, 7)) { const w = por[d]; cols.push({ lunes: d, num: w ? w.num : 0, tipo: w ? w.tipo : 'FUERA', sem: w ? +w.semestre : (+d.slice(5, 7) < 7 ? 1 : 2) }); }
   return { cols, prov };
 }
-/** Hitos del calendario por semana: eventos de UTP marcados como nota especial (plazos, SIMCE, cierres…). */
+/** Hitos del calendario por semana: eventos de la sección Información (plazos, SIMCE, cierres…). */
 function hitosPorSemana(anio) {
-  const m = {}; for (const e of all('eventos')) if (String(e.fecha).startsWith(String(anio)) && (e.area || 'UTP') === 'UTP' && L.esEspecial(e)) (m[lun(e.fecha)] = m[lun(e.fecha)] || []).push(e);
+  const m = {}; for (const e of all('eventos')) if (String(e.fecha).startsWith(String(anio)) && L.esEspecial(e)) (m[lun(e.fecha)] = m[lun(e.fecha)] || []).push(e);
   for (const k in m) m[k].sort((a, b) => a.fecha.localeCompare(b.fecha)); return m;
 }
 const visible = t => (!st.resp || L.norm(t.responsable) === L.norm(st.resp)) && (st.hechas || t.estado !== 'HECHA');
@@ -133,7 +133,7 @@ export function mTarea(id, pre) {
 }
 const pie = (existe, f, extra) => `${existe ? `<button class="btn danger" data-a="borrar" data-f="${f}">Eliminar</button>` : ''}<span class="grow"></span>${extra || ''}<button class="btn dark" data-a="guardar" data-f="${f}">Guardar</button>`;
 function mHitos(lunes) {
-  const evs = all('eventos').filter(e => lun(e.fecha) === lunes && (e.area || 'UTP') === 'UTP' && L.esEspecial(e)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const evs = all('eventos').filter(e => lun(e.fecha) === lunes && L.esEspecial(e)).sort((a, b) => a.fecha.localeCompare(b.fecha));
   modal(`Hitos · semana del ${L.fechaCorta(lunes)}`, `<div class="chips col">${evs.map(e => `<button class="chip" data-a="ir-dia" data-f="${e.fecha}">${esc(e.titulo)}<small>${L.DIAS[L.dow(e.fecha)]} ${L.fechaCorta(e.fecha)}</small></button>`).join('')}</div>`);
 }
 

@@ -166,7 +166,7 @@ export function ocupacionEspacio(espacio, fecha, opt = {}) {
   for (const b of all('bloques')) if (b.sala_id === espacio && +b.dia === d && b.tipo === 'CLASE' && !cursoSinClases(b.curso_id, fecha, b.ini, b.fin)) out.push({ a: tmin(b.ini), b: tmin(b.fin), txt: `Clase ${b.curso_id || ''}`.trim(), tipo: 'clase' });
   for (const m of rutinaDe(fecha)) if (m.sala_id === espacio) out.push({ a: tmin(m.ini), b: tmin(m.fin), txt: m.titulo, tipo: 'fijo' });
   for (const r of all('reservas')) if (r.fecha === fecha && r.espacio_id === espacio && r.id !== opt.excluir) out.push({ a: tmin(r.ini), b: tmin(r.fin), txt: `Reservado: ${r.curso_id || r.grupo || ''} ${r.actividad || r.asignatura || ''}`.replace(/\s+/g, ' ').trim(), tipo: 'reserva', mia: r.func_id && r.func_id === opt.yo, id: r.id });
-  for (const e of eventosDe(fecha)) if (e.espacio_id === espacio && /\d{1,2}:\d{2}/.test(e.hora || '')) { const [a, b] = rangoHoras(e); out.push({ a, b, txt: e.titulo, tipo: 'evento' }); }
+  for (const e of eventosDe(fecha)) for (const u of usosEspacio(e)) if (u.id === espacio && u.t) out.push({ a: u.a, b: u.b, txt: e.titulo, tipo: 'evento' });
   return out.sort((x, y) => x.a - y.a);
 }
 /** Motivos por los que un espacio no está libre en el tramo (vacío si se puede reservar). */
@@ -352,14 +352,59 @@ export function rangoHoras(e) { // "09:00-10:30" -> [min,min] o jornada completa
   const u = /(\d{1,2}:\d{2})/.exec(e.hora || ''); if (u) return [tmin(u[1]), tmin(u[1]) + 60];
   return e.jornada === 'MANANA' ? [480, 825] : e.jornada === 'TARDE' ? [840, 1140] : [480, 1140];
 }
-/** Colisiones de un evento con otros eventos, clases y matriz fija en el mismo espacio (RF-4.3). */
+// ---------- lugares y cursos de cada línea del detalle ----------
+/** Id del espacio que nombra un texto (su nombre o su id), o '' si no es un espacio de la base. */
+export function espacioDeTexto(t) { const k = norm(t); if (!k) return ''; const s = all('espacios').find(x => norm(x.nombre) === k || norm(x.id) === k); return s ? s.id : ''; }
+const conHora = h => /\d{1,2}:\d{2}/.test(h || '');
+/** Espacios que ocupa un evento: el de su ficha (eventos antiguos) y el lugar de cada línea del detalle, con el horario
+ * de la línea o, si no tiene, el del evento. [{ id, a, b, t: con horario explícito }] */
+export function usosEspacio(e) {
+  const out = [], add = (id, hora) => { if (!id) return; const [a, b] = rangoHoras({ hora: conHora(hora) ? hora : e.hora, jornada: e.jornada }); if (!out.some(u => u.id === id && u.a === a && u.b === b)) out.push({ id, a, b, t: conHora(hora) || conHora(e.hora) }); };
+  add(e.espacio_id, '');
+  if (e.detalle) for (const i of parseDetalle(e.detalle)) if (i.sub === undefined && i.lugar) add(espacioDeTexto(i.lugar), i.hora);
+  return out;
+}
+/** Cursos que nombra un texto ("2° MEDIO A", "1° Ciclo Básico", "Todos"). */
+export const cursosDeTexto = t => norm(t) ? all('cursos').filter(c => eventoAfectaCurso({ cursos: t }, c)) : [];
+/** Cursos de un evento: los de su ficha, los de cada línea del detalle y los que nombra el título. */
+export function cursosEvento(e, sinTitulo) {
+  const ts = [e.cursos, sinTitulo ? '' : e.titulo, ...(e.detalle ? parseDetalle(e.detalle).filter(i => i.sub === undefined && i.curso).map(i => i.curso) : [])].filter(Boolean);
+  const ids = new Set(); for (const t of ts) for (const c of cursosDeTexto(t)) ids.add(c.id); return ids;
+}
+const RE_EVAL = /\b(evaluacion(es)?|pruebas?|control(es)?|ensayos?|simce|paes|examen(es)?|disertacion(es)?|interrogacion(es)?)\b/;
+export const esEvaluacion = e => RE_EVAL.test(norm(e.titulo)) && !/evaluacion docente|calendario (de )?ev/.test(norm(e.titulo));
+/** Al guardar un evento: los cursos salen de las líneas del detalle y la jornada del horario (del evento o de sus líneas).
+ * Sin área ni «nota especial» (ahora es la sección) ni espacio de ficha (el lugar va en cada línea). */
+export function completarEvento(o) {
+  const it = parseDetalle(o.detalle).filter(i => i.sub === undefined);
+  const cursos = [...new Set(it.map(i => String(i.curso || '').trim()).filter(Boolean))].join(', ');
+  const rs = [o.hora, ...it.map(i => i.hora)].filter(conHora).map(h => rangoHoras({ hora: String(h).replace('.', ':') }));
+  const jornada = !rs.length ? 'AMBAS' : rs.every(([, b]) => b <= 840) ? 'MANANA' : rs.every(([a]) => a >= 840) ? 'TARDE' : 'AMBAS';
+  return { ...o, cursos, jornada, espacio_id: '', area: '', especial: '' };
+}
+/** Choques de un evento con espacios ocupados (otros eventos, actividades fijas, clases y reservas) (RF-4.3). */
 export function colisiones(e) {
-  if (!e.espacio_id || !e.fecha) return [];
-  const [A, B] = rangoHoras(e), d = dow(e.fecha), out = [];
-  for (const o of all('eventos')) if (o.id !== e.id && o.fecha === e.fecha && o.espacio_id === e.espacio_id) { const [a, b] = rangoHoras(o); if (a < B && b > A) out.push(`Evento: ${o.titulo} (${o.hora || o.jornada})`); }
-  for (const m of all('matriz')) if (m.sala_id === e.espacio_id && +m.dia === d && vigente(m, e.fecha) && tmin(m.ini) < B && tmin(m.fin) > A) out.push(`Fijo: ${m.titulo} (${m.ini}–${m.fin})`);
-  const vistos = new Set();
-  for (const b of all('bloques')) if (b.sala_id === e.espacio_id && +b.dia === d && b.tipo === 'CLASE' && tmin(b.ini) < B && tmin(b.fin) > A) { const k = b.curso_id + b.ini; if (!vistos.has(k)) { vistos.add(k); out.push(`Clase: ${b.curso_id || ''} ${b.detalle || ''} (${b.ini}–${b.fin})`); } }
+  if (!e.fecha) return [];
+  const us = usosEspacio(e); if (!us.length) return [];
+  const d = dow(e.fecha), out = [], add = t => { if (!out.includes(t)) out.push(t); }, otros = all('eventos').filter(o => o.id !== e.id && o.fecha === e.fecha).map(o => [o, usosEspacio(o)]);
+  for (const u of us) {
+    const nom = nombreEspacio(u.id) || u.id;
+    for (const [o, vs] of otros) for (const v of vs) if (v.id === u.id && v.a < u.b && v.b > u.a) add(`${nom}: ${o.titulo} (${o.hora || hhmmM(v.a) + '–' + hhmmM(v.b)})`);
+    for (const m of all('matriz')) if (m.sala_id === u.id && +m.dia === d && vigente(m, e.fecha) && tmin(m.ini) < u.b && tmin(m.fin) > u.a) add(`${nom}: ${m.titulo} (actividad fija ${m.ini}–${m.fin})`);
+    for (const b of all('bloques')) if (b.sala_id === u.id && +b.dia === d && b.tipo === 'CLASE' && tmin(b.ini) < u.b && tmin(b.fin) > u.a && !cursoSinClases(b.curso_id, e.fecha, b.ini, b.fin)) add(`${nom}: clase ${[b.curso_id, b.detalle].filter(Boolean).join(' ')} (${b.ini}–${b.fin})`);
+    for (const r of all('reservas')) if (r.fecha === e.fecha && r.espacio_id === u.id && tmin(r.ini) < u.b && tmin(r.fin) > u.a) add(`${nom}: reservado ${[r.curso_id || r.grupo, r.actividad || r.asignatura].filter(Boolean).join(' ')} (${r.ini}–${r.fin})`);
+  }
+  return out;
+}
+/** Cursos del evento que ese día tienen una evaluación (prueba, control, ensayo, SIMCE…) en otro evento. */
+export function evaluacionesCruzadas(e) {
+  if (!e.fecha) return [];
+  const mios = cursosEvento(e, true); if (!mios.size) return [];
+  const out = [];
+  for (const o of all('eventos')) if (o.id !== e.id && o.fecha === e.fecha && esEvaluacion(o)) {
+    const c = [...cursosEvento(o)].filter(x => mios.has(x)); if (!c.length) continue;
+    out.push(`${c.length > 3 ? c.length + ' cursos' : c.join(', ')} tiene${c.length > 1 ? 'n' : ''} ${o.titulo}${o.hora ? ' (' + o.hora + ')' : ''}`);
+  }
   return out;
 }
 export function nombreEspacio(id) { const s = get('espacios', id); return s ? s.nombre : ''; }
@@ -440,12 +485,12 @@ export function rutinaDe(fecha, cats) {
 export const enMensual = e => e.mensual === 'SI';
 /** Normaliza nombres antiguos de columnas (nota → detalle, tipo → origen) y completa `mensual`. Devuelve null si no cambia. */
 export function migrarEvento(e) {
-  if (e.nota === undefined && e.tipo === undefined && e.mensual && e.seccion !== 'NOTA') return null;
+  if (e.nota === undefined && e.tipo === undefined && e.mensual && SECCIONES[e.seccion] && !e.especial && !e.area) return null;
   const o = { ...e };
   if (o.nota !== undefined) { if (!o.detalle) o.detalle = o.nota; delete o.nota; }
   if (o.tipo !== undefined) { if (!o.origen) o.origen = o.tipo; delete o.tipo; }
   if (!o.mensual) o.mensual = /anual/i.test(o.origen || '') ? 'SI' : 'NO';
-  if (o.seccion === 'NOTA') { o.especial = 'SI'; o.seccion = seccionDe(o); } // la sección "Nota especial" pasa a ser una marca
+  if (!SECCIONES[o.seccion] || o.especial || o.area) { o.seccion = seccionDe(o); o.especial = ''; o.area = ''; } // secciones nuevas: sin «nota especial» ni área
   return o;
 }
 const claveTitulo = t => norm(t).replace(/\b(iv|iii|ii)(?=\s*°|\s*medio)/g, m => ({ ii: 2, iii: 3, iv: 4 }[m])).replace(/[^a-z0-9]/g, '');
@@ -469,29 +514,49 @@ export function fusionar(a, b) {
   const hora = a.hora || b.hora || '', lineas = [...new Set([a.detalle, b.detalle].filter(Boolean).flatMap(n => String(n).split('\n')))];
   return { ...a, mensual: 'SI', hora, jornada: hora ? jornadaDe(hora) : (a.jornada !== 'AMBAS' ? a.jornada : b.jornada || 'AMBAS'), detalle: lineas.join('\n'),
     espacio_id: a.espacio_id || b.espacio_id || '', cursos: a.cursos || b.cursos || '', responsable: a.responsable || b.responsable || '',
-    area: a.area !== 'UTP' ? a.area : b.area || a.area, seccion: b.seccion || a.seccion || seccionDe(b), especial: esEspecial(a) || esEspecial(b) ? 'SI' : (a.especial || b.especial || ''), origen: 'Calendario anual + semanal' };
+    area: '', especial: '', seccion: esEspecial(a) || esEspecial(b) ? 'INFO' : seccionDe(b), origen: 'Calendario anual + semanal' };
 }
 
-// ---------- secciones del calendario semanal (como la planilla del colegio) ----------
-export const SECCIONES = { ESTUDIANTES: 'Actividades estudiantes', FUNCIONARIOS: 'Actividades funcionarios', EXTERNAS: 'Reuniones externas' };
-/** "Nota especial" (plazo, feriado, cambio de horario) es una marca del evento, no una sección: puede estar en estudiantes o funcionarios. */
-export const esEspecial = e => e.especial ? e.especial === 'SI' : e.seccion === 'NOTA';
-/** Barra de la semana en que se muestra cada sección: las notas van con estudiantes y las externas con funcionarios. */
-export const barraDe = sec => sec === 'ESTUDIANTES' ? 'ESTUDIANTES' : 'FUNCIONARIOS';
+// ---------- secciones de las actividades (calendario mensual y Semana) ----------
+// Una sola marca por actividad. Información (antes «Nota especial») va en rojo bajo la fecha, junto a cumpleaños y feriados;
+// UTP, PIE, Colegio (convivencia, ACLE y dirección) y Externa son actividades con funcionarios, cada una con su color.
+export const SECCIONES = { INFO: 'Información', ESTUDIANTES: 'Estudiantes', UTP: 'UTP', PIE: 'PIE', COLEGIO: 'Colegio', EXTERNA: 'Externa' };
+export const ORDEN_SEC = Object.keys(SECCIONES);
+/** Actividad con funcionarios (fila «Actividades funcionarios» de la Semana). */
+export const esFunc = sec => sec === 'UTP' || sec === 'PIE' || sec === 'COLEGIO' || sec === 'EXTERNA';
+/** Información (antes «Nota especial»): plazos, feriados, cambios de horario. */
+export const esEspecial = e => seccionDe(e) === 'INFO';
+/** Fila de la Semana donde va cada sección. */
+export const barraDe = sec => sec === 'INFO' ? 'INFO' : sec === 'ESTUDIANTES' ? 'ESTUDIANTES' : 'FUNCIONARIOS';
+const AREA_SEC = { PIE: 'PIE', Convivencia: 'COLEGIO', ACLE: 'COLEGIO', Direccion: 'COLEGIO', 'Dirección': 'COLEGIO' };
+const RE_FERIADO = /\b(feriado|interferiado)\b/;
 export const RE_NOTA = /\b(plazo|cambio de horario|horario de salida|horarios de salida|jornada reducida|salida anticipada|suspension de clases|sin clases|feriado|interferiado|ultimo dia de clases|termino de clases|receso)\b/;
 const RE_EXT = /\b(red (de )?(directores|utp|pie|ingles|colegios|cra)|red utp|red directores|slep|seremi|mineduc|deprov|comision local|seminario|jornada (pme|usm)|microcentro)\b/;
 const RE_FUNC = /\b(consejo|coordinador|acompanamiento|autocuidado|capacitacion|calendario (de )?ev|cierre (de )?(notas|actas)|plazo|revision (de )?libro|informes? de|calificacion|planificacion|equipo de gestion|eq\.? gestion|docentes?|profes\b|ingreso profesores|asistentes de la educacion|dia del profesor|evaluacion docente|hito entrega)/;
-/** Sección de un evento: la guardada o, si no tiene, una deducida de su origen y su título. */
+/** Sección de un evento. Las antiguas (estudiantes / funcionarios por área / externas + marca de nota especial) se traducen
+ * a las nuevas; si no tiene ninguna, se deduce de su origen y su título. */
 export function seccionDe(e) {
-  if (e.seccion && SECCIONES[e.seccion]) return e.seccion;
-  if (e.seccion === 'NOTA') return seccionDe({ ...e, seccion: '', origen: 'Calendario anual' }); // antigua sección "Nota especial": se ubica por su título
+  if (SECCIONES[e.seccion] && !e.especial && !e.area) return e.seccion; // ya en el formato nuevo
+  if (e.especial === 'SI' || e.seccion === 'NOTA') return 'INFO';
+  if (SECCIONES[e.seccion] && e.seccion !== 'ESTUDIANTES') return e.seccion;
+  const t = norm(e.titulo);
+  if ((RE_FERIADO.test(t) || (!e.especial && RE_NOTA.test(t))) && !/^recuperacion\b/.test(t)) return 'INFO'; // como hacía la marca automática de «nota especial»
+  let s = e.seccion;
+  if (s !== 'ESTUDIANTES' && s !== 'FUNCIONARIOS' && s !== 'EXTERNAS') s = seccionAntigua(e, t);
+  if (s === 'NOTA') return 'INFO';
+  if (s === 'EXTERNAS') return 'EXTERNA';
+  if (s === 'FUNCIONARIOS') return AREA_SEC[e.area] || (/\bpie\b/.test(t) ? 'PIE' : 'UTP');
+  return 'ESTUDIANTES';
+}
+function seccionAntigua(e, t) {
   const origen = e.origen || e.tipo || '';
-  if (origen === 'Reunión externa') return 'EXTERNAS';
-  const t = norm(e.titulo); if (RE_EXT.test(t)) return 'EXTERNAS';
+  if (origen === 'Reunión externa' || RE_EXT.test(t)) return 'EXTERNAS';
   if (/^calendario (anual \+ )?semanal/i.test(origen)) return 'ESTUDIANTES'; // en la planilla semanal venían bajo "Actividades estudiantes"
   if (/reunion/.test(t) && !/apoderad/.test(t)) return 'FUNCIONARIOS';
   return RE_FUNC.test(t) && !/estudiantes?\b/.test(t.replace(/profes y estudiantes/, '')) ? 'FUNCIONARIOS' : 'ESTUDIANTES';
 }
+/** Orden dentro de un día (con sort estable, el resto queda por hora): información primero y las externas al final. */
+export const ordenSec = e => { const s = seccionDe(e); return s === 'INFO' ? -1 : s === 'EXTERNA' ? 1 : 0; };
 
 // ---------- detalle con subsecciones ----------
 // Formato guardado en `detalle` (una línea por elemento, legible en Excel):
@@ -542,7 +607,7 @@ export const fijaDe = e => (RE_FIJA.exec(String(e.origen || '')) || [])[1] || ''
 /** { otros: eventos de funcionarios que no son reuniones, reu: [{ e, tipo, fija }], fijas: reuniones fijas que siguen ese día } */
 export function reunionesDia(fecha, evs) {
   const fijas = rutinaDe(fecha, { REUNION_FIJA: 1 }), quitadas = new Set(), otros = [], reu = [];
-  for (const e of (evs || eventosDe(fecha)).filter(e => seccionDe(e) === 'FUNCIONARIOS' && !esEspecial(e))) {
+  for (const e of (evs || eventosDe(fecha)).filter(e => { const s = seccionDe(e); return s === 'UTP' || s === 'PIE' || s === 'COLEGIO'; })) {
     const m0 = fijas.find(m => m.id === fijaDe(e)), tipo = m0 ? tipoReunion(m0) : tipoReunion(e);
     if (!m0 && tipo !== 'CONSEJO' && tipo !== 'LINEAL') { otros.push(e); continue; }
     let cambia = m0 ? [m0] : fijas.filter(m => tipoReunion(m) === tipo);

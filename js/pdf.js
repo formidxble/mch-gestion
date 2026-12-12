@@ -12,7 +12,7 @@ function jspdf() {
 const txt = s => String(s == null ? '' : s).replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/[^\x09\x0A\x20-\x7E\xA0-\xFF]/g, '').replace(/[ \t]+/g, ' ').trim();
 // Colores de burbuja (fondo, borde, texto): iguales a la vista Semana.
 const K = { nota: [[253, 230, 230], [224, 90, 90], [140, 29, 29]], cum: [[255, 226, 194], [240, 138, 36], [122, 59, 0]], est: [[225, 234, 250], [47, 98, 196], [24, 52, 110]],
-  func: [[253, 246, 214], [214, 180, 58], [95, 75, 0]], ext: [[236, 238, 241], [138, 145, 158], [59, 65, 76]], pie: [[253, 227, 239], [224, 85, 154], [122, 23, 71]], ref: [[223, 243, 228], [47, 158, 91], [20, 83, 45]], tal: [[220, 242, 251], [42, 163, 214], [13, 79, 107]] };
+  func: [[253, 246, 214], [214, 180, 58], [95, 75, 0]], ext: [[236, 238, 241], [138, 145, 158], [59, 65, 76]], pie: [[253, 227, 239], [224, 85, 154], [122, 23, 71]], col: [[223, 243, 228], [47, 158, 91], [20, 83, 45]], ref: [[237, 231, 251], [139, 111, 214], [76, 29, 149]], tal: [[220, 242, 251], [42, 163, 214], [13, 79, 107]] };
 const NAVY = [32, 64, 112], GOLD = [240, 192, 48];
 const IL = 1.34; // interlineado del PDF (algo más amplio para leer impreso)
 
@@ -39,20 +39,20 @@ export async function pdfSemana(l) {
   const grupo = (k, t, ls) => ls.length ? [{ k, t, ls }] : [];
   const deEv = e => [{ b: e.hora && !horaEnT(e) ? txt(e.hora) : '', x: txt(e.titulo) }, ...det(e.detalle)];
   const deMat = (m, quita) => ({ b: m.ini, x: txt(quita ? m.titulo.replace(quita, '') : m.titulo) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') });
-  const filas = [['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']].map(([barra, nombre]) => ({ nombre, cells: dias.map((f, i) => {
-    const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k && !L.esEspecial(e)), notas = b => grupo('nota', 'Nota especial', evs.filter(e => L.esEspecial(e) && L.barraDe(L.seccionDe(e)) === b).flatMap(deEv));
+  const filas = [['INFO', ''], ['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']].map(([barra, nombre]) => ({ barra, nombre, cells: dias.map((f, i) => {
+    const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k);
     if (barra === 'REF') return grupo('ref', 'Reforzamiento', L.rutinaDe(f, { REFORZAMIENTO: 1 }).map(m => deMat(m, /^reforzamiento\s+/i)));
     if (barra === 'TAL') return grupo('tal', 'Talleres extraescolares', L.rutinaDe(f, { TALLER_ACLE: 1 }).map(m => deMat(m, /^taller(?:es)?\s+(de\s+)?/i)));
-    if (barra === 'ESTUDIANTES') {
-      return [...notas('ESTUDIANTES'), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') }))),
-        ...de('ESTUDIANTES').map(e => burbuja('est', e))]; }
+    if (barra === 'INFO') return [...grupo('nota', 'Información', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
+    if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
     const R = L.reunionesDia(f, evs), lineaFija = (e, m) => !e.hora && !e.espacio_id && !e.detalle && m ? [{ b: `${m.ini}-${m.fin}`, x: m.sala_id ? `(${txt(L.nombreEspacio(m.sala_id))})` : '' }] : [];
     // reuniones: la de la semana (consejo, lineal o cambiada solo ese día) es su propia burbuja; la fija que cambia no se repite
     const reus = L.ORDEN_REU.flatMap(([t, nombre]) => { const k = t === 'PIE' ? 'pie' : 'func'; return [...R.reu.filter(x => x.tipo === t).map(x => { const u = burbuja(k, x.e); u.ls = [...lineaFija(x.e, x.fija), ...u.ls]; return u; }),
       ...grupo(k, nombre, R.fijas.filter(m => L.tipoReunion(m) === t).map(m => ({ b: m.ini, x: txt(L.tituloFija(m)) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') })))]; });
-    return [...notas('FUNCIONARIOS'), ...R.otros.map(e => burbuja('func', e)), ...reus, ...grupo('ext', 'Reuniones externas', de('EXTERNAS').flatMap(deEv))];
-  }) })).filter((f, n) => n < 2 || f.cells.some(c => c.length)); // reforzamiento y talleres: sub-filas alineadas, solo si hay
-  if (filas.length > 2 && !filas[2].nombre) filas[2].nombre = 'Talleres y reforzamientos';
+    const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
+    return [...R.otros.map(e => burbuja(KS[L.seccionDe(e)] || 'func', e)), ...reus, ...grupo('ext', 'Externas', de('EXTERNA').flatMap(deEv))];
+  }) })).filter(f => f.barra === 'ESTUDIANTES' || f.barra === 'FUNCIONARIOS' || f.cells.some(c => c.length)); // información, reforzamiento y talleres: solo si hay
+  { const t = filas.find(f => f.barra === 'TAL'); if (t && !filas.some(f => f.barra === 'REF')) t.nombre = 'Talleres y reforzamientos'; }
 
   // ---- medición ----
   const recorta = (ls, max, ancho) => { if (ls.length <= max) return ls; const r = ls.slice(0, max); let u = r[max - 1]; while (u.length > 1 && doc.getTextWidth(u + '...') > ancho) u = u.slice(0, -1); r[max - 1] = u.replace(/\s+$/, '') + '...'; return r; };
@@ -121,7 +121,7 @@ export async function pdfSemana(l) {
   }
   // pie: leyenda de colores
   let lx = M; const ly = H - 9; doc.setFontSize(6.5);
-  for (const [k, t] of [['nota', 'Nota especial'], ['cum', 'Cumpleaños'], ['est', 'Actividad estudiantes'], ['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar'], ['func', 'Trabajo funcionarios'], ['pie', 'Colaborativo PIE'], ['ext', 'Reunión externa']]) {
+  for (const [k, t] of [['nota', 'Información'], ['cum', 'Cumpleaños'], ['est', 'Estudiantes'], ['func', 'UTP'], ['pie', 'PIE'], ['col', 'Colegio'], ['ext', 'Externa'], ['ref', 'Reforzamiento'], ['tal', 'Taller']]) {
     doc.setDrawColor(...K[k][1]).setLineWidth(0.9).rect(lx, ly - 5.5, 7, 6, 'S'); doc.setFont(FN, 'normal').setTextColor(92, 106, 128).text(t, lx + 9, ly); lx += 9 + doc.getTextWidth(t) + 10; }
   doc.setTextColor(138, 145, 158).text(txt(`Unidad Técnico-Pedagógica · ${new Date().toLocaleDateString('es-CL')}${ocultos ? ' · semana muy cargada: hay líneas que no caben' : ''}`), W - M, ly, { align: 'right' });
   const nombre = `Calendario_Semanal_${w && w.num ? 'S' + String(w.num).padStart(2, '0') : 'semana'}_${l}.pdf`;

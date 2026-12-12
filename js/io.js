@@ -165,7 +165,7 @@ function sincronizarAnual(archivo) {
     const x = prev.find(e => !usados.has(e.id) && e.fecha === n.fecha && norm(e.titulo) === norm(n.titulo)) || prev.find(e => !usados.has(e.id) && e.fecha === n.fecha && mismoTitulo(e.titulo, n.titulo));
     if (x) { usados.add(x.id); if (x.titulo !== n.titulo) { cambios.push({ ...x, titulo: n.titulo }); renombrados++; } else iguales++; continue; }
     const sem = all('eventos').find(e => !enMensual(e) && !usados.has(e.id) && e.fecha === n.fecha && mismoTitulo(e.titulo, n.titulo)); // la misma actividad ya estaba en el semanal
-    n.seccion = seccionDe(n);
+    n.seccion = seccionDe(n); n.area = ''; n.especial = '';
     if (sem) { usados.add(sem.id); cambios.push(fusionar(n, sem)); borrar.push(sem.id); unidos++; } else { cambios.push(n); nuevos++; }
   }
   for (const e of prev) if (!usados.has(e.id)) {
@@ -220,8 +220,8 @@ function importarSemanal(X, wb) {
         if (!e.hora && e.nota.length === 1) { const h = horaDe(e.nota[0]); if (h) { e.hora = h[0]; e.nota = h[1] ? [h[1]] : []; } }
         let espacio_id = ''; if (e.nota.length === 1 && espacios.has(norm(e.nota[0]))) { espacio_id = espacios.get(norm(e.nota[0])); e.nota = []; }
         const key = fecha + '|' + norm(e.titulo); if (existentes.has(key)) continue; existentes.add(key);
-        const cl = clasificar(e.titulo), hr1 = e.hora || (e.nota.map(x => (horaDe(x) || [])[0]).find(Boolean) || '');
-        nuevos.push({ id: uid('EV'), fecha, titulo: e.titulo.slice(0, 200), hora: e.hora, jornada: hr1 ? jornadaDe(hr1) : 'AMBAS', area: e.ext ? 'Direccion' : cl.area, origen: e.ext ? 'Reunión externa' : 'Calendario semanal', mensual: 'NO', seccion: e.ext ? 'EXTERNAS' : 'ESTUDIANTES', cursos: '', espacio_id, responsable: '', detalle: e.nota.join('\n').slice(0, 1500) });
+        const hr1 = e.hora || (e.nota.map(x => (horaDe(x) || [])[0]).find(Boolean) || '');
+        nuevos.push({ id: uid('EV'), fecha, titulo: e.titulo.slice(0, 200), hora: e.hora, jornada: hr1 ? jornadaDe(hr1) : 'AMBAS', area: '', origen: e.ext ? 'Reunión externa' : 'Calendario semanal', mensual: 'NO', seccion: e.ext ? 'EXTERNA' : 'ESTUDIANTES', cursos: '', espacio_id, responsable: '', detalle: e.nota.join('\n').slice(0, 1500) });
       }
     }
   }
@@ -263,7 +263,7 @@ const LEEME = [
   ['Para actualizarlo: Ajustes → Descargar base unificada (hazlo como respaldo cada cierto tiempo).'], [''],
   ['HOJAS DE DATOS (se pueden editar en Excel respetando los encabezados):'],
   ['01_Semanas_Clases', 'Semanas lectivas. tipo = LECTIVA o RECESO (los recesos no cuentan en la numeración).'],
-  ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = ESTUDIANTES, FUNCIONARIOS o EXTERNAS. especial = SI si es una nota especial (plazo, feriado, cambio de horario): se muestra primero y en rojo en su sección. En detalle, una línea "## E. Media" es una subsección (línea punteada) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. jornada = MANANA, TARDE o AMBAS. area = UTP, PIE, Convivencia, Direccion, ACLE. origen = de dónde vino.'],
+  ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = INFO (información: plazos, feriados, cambios de horario; en rojo bajo la fecha), ESTUDIANTES, UTP, PIE, COLEGIO (convivencia, ACLE y dirección) o EXTERNA (siempre al final del día). Las columnas especial y area ya no se usan: al abrir la plataforma se traducen a la sección. En detalle, una línea "## E. Media" es una subsección (línea punteada) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. jornada = MANANA, TARDE o AMBAS. origen = de dónde vino.'],
   ['03_Ausencias_Reemplazos', 'Ausencias y quién cubre cada bloque (columna cobertura: la administra la app). Para agregar a mano basta con fecha (desde), hasta (vacío = un día), func_id (correo institucional o código F), jornada (mañana, tarde o ambas) y tipo (licencia, administrativo o medio administrativo): el resto se completa al abrir la plataforma.'],
   ['04_Funcionarios', 'Docentes y equipo PIE. No incluye RUT.'],
   ['05_Espacios_Edificios', 'edificio = ED_MATRIZ, ED_CICLO_MENOR, ED_PIE o ED_COMUNES.'],
@@ -334,7 +334,7 @@ function XLSX_escribir(X, vistas) {
   const ANCHO = { titulo: 46, mensual: 9, nombre: 34, detalle: 34, nota: 40, cobertura: 30, participantes: 40, equipo_pie: 40, profesor_jefe: 28, cargo: 34, id: 20, foco: 30 };
   for (const t in ESQUEMA) { const [hoja, cols] = ESQUEMA[t];
     const orden = t === 'tareas' ? (a, b) => String(a.inicio).localeCompare(String(b.inicio)) || String(a.proyecto_id).localeCompare(String(b.proyecto_id)) : t === 'proyectos' ? (a, b) => String(a.area).localeCompare(String(b.area)) || (+a.orden || 99) - (+b.orden || 99) : t === 'eventos' || t === 'ausencias' ? (a, b) => String(a.fecha).localeCompare(String(b.fecha)) : t === 'semanas' ? (a, b) => String(a.inicio).localeCompare(String(b.inicio)) : t === 'cursos' ? (a, b) => a.orden - b.orden : t === 'bloques' ? (a, b) => String(a.func_id).localeCompare(String(b.func_id), 'es', { numeric: true }) || a.dia - b.dia || tmin(a.ini) - tmin(b.ini) : (a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true });
-    const aoa = [cols].concat(all(t).slice().sort(orden).map(r => cols.map(k => t === 'eventos' && k === 'seccion' ? seccionDe(r) : t === 'eventos' && k === 'mensual' ? (r.mensual || 'NO') : t === 'eventos' && k === 'especial' ? (esEspecial(r) ? 'SI' : 'NO') : r[k] == null ? '' : String(r[k]))));
+    const aoa = [cols].concat(all(t).slice().sort(orden).map(r => cols.map(k => t === 'eventos' && k === 'seccion' ? seccionDe(r) : t === 'eventos' && k === 'mensual' ? (r.mensual || 'NO') : t === 'eventos' && (k === 'especial' || k === 'area') ? '' : r[k] == null ? '' : String(r[k]))));
     const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = cols.map(k => ({ wch: ANCHO[k] || 14 })); ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(aoa.length - 1, 0), c: cols.length - 1 } }) };
     X.utils.book_append_sheet(wb, ws, hoja); }
   for (const n of vistas.SheetNames) X.utils.book_append_sheet(wb, vistas.Sheets[n], 'VISTA_' + n);

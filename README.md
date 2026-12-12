@@ -100,12 +100,13 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
   Asignar a la PIE que ya está en el curso no da aviso de «ocupada».
   *Generar parte de las 08:00* arma el texto y la tabla para Gmail o WhatsApp.
 - **Semana:** dos barras a lo ancho de los cinco días, como el PDF. Orden de las burbujas de cada día:
-  - *Actividades estudiantes:* 1) **notas especiales** (rojo pálido), 2) **¡Feliz cumpleaños!**
-    (naranja), 3) **actividades** (azul), 4) **reforzamiento** (verde, una burbuja con todas sus líneas), 5) **talleres
-    extraescolares** (celeste, una burbuja).
-  - *Actividades funcionarios:* 0) **notas especiales** (rojo pálido), 1) **trabajo con funcionarios** (amarillo pálido), 2) **consejo de profesores** y
-    **reuniones lineales** (una burbuja cada uno, con las del calendario y las fijas), 3) **reuniones de departamento** del día (una burbuja), 4) **trabajo colaborativo PIE** (rosado, una burbuja),
-    5) **reuniones externas** (gris, una burbuja).
+  - *Información* (bajo la fecha, sin barra): **información** (rojo pálido: plazos, feriados, cambios de horario) y
+    **¡Feliz cumpleaños!** (naranja). La fila solo aparece si la semana tiene algo.
+  - *Actividades estudiantes:* actividades con estudiantes (azul).
+  - *Actividades funcionarios:* 1) actividades **UTP** (amarillo), **PIE** (rosado) y **Colegio** (verde: convivencia, ACLE y
+    dirección), por hora, 2) **consejo de profesores** y **reuniones lineales** (una burbuja cada uno, con las del calendario y
+    las fijas), 3) **reuniones de departamento** del día, 4) **trabajo colaborativo PIE** (rosado), 5) **externas** (gris,
+    siempre al final del día).
   - *Reuniones fijas que cambian una semana:* un consejo o una reunión lineal del calendario es **la** reunión de ese día: se
     muestra como burbuja propia con su título y sus líneas (detalle por horario), y la reunión fija del mismo tipo no se repite.
     Para cambiar cualquier reunión fija solo un día, tócala en la Semana → *Cambiar solo el …*: se abre un evento con su título,
@@ -126,15 +127,22 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
     (administración) la saca solo ese día. En *Actividades permanentes*, *Eliminar* pregunta: *Desde esa fecha en adelante*
     (queda con `hasta` y las semanas anteriores la siguen mostrando) o *Todas las semanas* (se borra también hacia atrás). Las
     que ya terminaron se ven con el botón *Terminadas*. Necesita el Apps Script republicado (columnas nuevas de la matriz).
-  - *Talleres y reforzamientos:* al final del día, en dos sub-filas (reforzamiento y talleres) alineadas entre días.
+  - *Talleres y reforzamientos:* al final del día, en dos sub-filas (reforzamiento, violeta; talleres, celeste) alineadas entre días.
   Las barras de sección son finas y discretas; mandan los días de la semana. Ya no hay franja de foco / consejo /
   reunión lineal. Los talleres se nombran sin la palabra "Taller" ("Ajedrez - 2° ciclo").
-  Cada evento tiene una `seccion` (ESTUDIANTES, FUNCIONARIOS o EXTERNAS) y la marca `especial` (casilla *Nota especial*:
-  plazos, feriados, cambios de horario), que lo pone primero y en rojo dentro de **su** sección. Dentro de cada sección,
-  las actividades **sin horario van primero** y luego por hora.
+  Cada evento tiene **una sola sección** (`seccion`): INFO (Información), ESTUDIANTES, UTP, PIE, COLEGIO o EXTERNA. Ya no
+  hay marca de *nota especial* ni *área*: al abrir la plataforma (con permiso de edición) los eventos antiguos se traducen
+  solos y se guardan así en la Hoja: nota especial → Información; títulos con «feriado» o «plazo» sin marca → Información;
+  funcionarios por área (UTP → UTP, PIE → PIE, convivencia / ACLE / dirección → Colegio); externas → Externa; estudiantes
+  sigue igual. Las columnas `especial` y `area` quedan vacías. Dentro de cada sección, las actividades **sin horario van
+  primero** y luego por hora.
 - **Hito vs. detalle:** un mismo evento se ve distinto según la vista. *SIMCE II° medio* es un bloque en el mensual y, en la
-  semana, el PDF y el parte diario, despliega su `detalle`. En la ficha del evento, *Detalle por curso u horario* tiene filas de **hora · curso · actividad ·
-  lugar** y **subsecciones** (p. ej. una por ciclo) que se separan con línea punteada. Si cada curso tiene su horario,
+  semana, el PDF y el parte diario, despliega su `detalle`. En la ficha del evento, *Detalles* tiene filas de **hora · curso · actividad ·
+  lugar** y **subsecciones** (p. ej. una por ciclo) que se separan con línea punteada. El curso se elige de una lista
+  (cursos si la sección es Estudiantes; ciclos si es UTP, PIE, Colegio o Externa) o se escribe; el lugar, de la lista de
+  espacios o escrito. ▲ ▼ mueven la línea o la subsección. Si un lugar está ocupado a esa hora (otra actividad, clase,
+  actividad fija o reserva) o un curso tiene ese día una evaluación (prueba, control, ensayo, SIMCE…), aparece en
+  *Cosas por resolver*. Al guardar, `cursos` se arma con los cursos de las líneas y la jornada sale del horario. Si cada curso tiene su horario,
   se deja vacío el *Horario* general y la primera línea de la burbuja no muestra hora.
   Las actividades que solo existen en la semana tienen `mensual = NO`.
 - **Semana:** numeración por Semana de Clases oficial (los recesos no cuentan), foco, consejo y reunión lineal editables,
@@ -143,14 +151,13 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
   de jornada, editarla o eliminarla (con *Deshacer*), y marca en amarillo los posibles duplicados del mismo día.
   **PDF carta** descarga el calendario semanal en tamaño carta apaisado para adjuntar al correo.
   **Cumpleaños de la semana**: se agregan con nombre, día y mes (hoja `09_Cumpleanos`), y salen en el boletín y el PDF.
-- **Calendario mensual:** cada evento usa **el mismo color que en la Semana** (nota especial roja; si no, el de su sección: estudiantes azul, funcionarios amarillo pálido, externas gris); el filtro por área solo filtra. Solo actividades específicas, con su hora (si solo está en el detalle, el rango con
+- **Calendario mensual:** cada evento usa **el mismo color que en la Semana** (el de su sección: información roja, estudiantes azul, UTP amarillo, PIE rosado, Colegio verde, externa gris, al final del día); el filtro por sección solo filtra. Solo actividades específicas, con su hora (si solo está en el detalle, el rango con
   "varios horarios"). La rutina semanal se puede mostrar opcionalmente con *Mostrar rutina semanal*.
 - **Semana:** ordenada como la planilla del colegio, en filas: *Actividades estudiantes*, *Actividades funcionarios*
   (incluye las reuniones fijas), *Talleres y reforzamientos*, *Reuniones y acciones externas* y *Cumpleaños*.
-  Cada evento tiene una **sección** (`seccion` = ESTUDIANTES, FUNCIONARIOS o EXTERNAS). Los eventos antiguos sin sección
-  se ubican automáticamente según su origen y título; se corrige arrastrándolos o en *Modo edición*.
-- **Eventos:** el formulario pide solo actividad, fecha, horario, sección y si aparece en el mensual; el resto (detalle hora a hora, jornada,
-  área, cursos, espacio, responsable) está en *Todos los detalles*. Escribir el horario ajusta la jornada sola (desde las 14:00 = tarde).
+  Los eventos sin sección se ubican automáticamente según su origen y título; se corrige arrastrándolos o en *Modo edición*.
+- **Eventos:** el formulario pide actividad, fecha, horario, sección (como botones), si aparece en el mensual y *Detalles*.
+  Los cursos y el espacio que antes tenían campo propio pasan a una línea de *Detalles* al abrir el evento.
 - **Limpieza (Ajustes):** *Revisar y unir repetidos* une un hito del mensual con la actividad semanal del mismo día y
   nombre: queda el hito (con su nombre) y recibe la hora y el detalle de la semana.
 - **PDF carta:** siempre una sola hoja carta apaisada, con las mismas barras y burbujas que la vista Semana. Pensado para
@@ -173,7 +180,7 @@ Gestión de Recursos) y sus tareas como barras sobre las **semanas de clases** (
   Una tarea va de `inicio` a `fin` (AAAA-MM-DD); con `hito = SI` es un día clave y se dibuja como rombo.
   `estado` = PENDIENTE, EN_CURSO o HECHA. `duracion_min` y `agendada` sirven para reservar tiempo en el calendario.
   `evento_id` la liga a un evento del calendario.
-- **Hitos del calendario:** la franja superior cuenta, por semana, los eventos de UTP marcados como *Nota especial*
+- **Hitos del calendario:** la franja superior cuenta, por semana, los eventos de la sección *Información*
   (plazos, cierres). No hay que copiarlos a la Gantt.
 - **Filtros:** año, semestre, área y responsable (el responsable elegido también filtra la tarjeta de Hoy).
 - **Años sin semanas cargadas** (p. ej. 2027 antes del calendario oficial) usan un año base provisional y lo avisan.
