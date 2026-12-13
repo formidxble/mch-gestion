@@ -327,7 +327,7 @@ function celdaSemana(f, i, barra, E, dups, cum) {
     // 2. reuniones: la del calendario (o la cambiada solo este día) es su propia burbuja con su título y sus líneas; la fija que cambia no se repite
     for (const [t, nombre] of L.ORDEN_REU) {
       const k = t === 'PIE' ? 'pie' : 'func', propias = R.reu.filter(x => x.tipo === t);
-      h += E ? chips(propias.map(x => x.e)) : propias.map(x => burbujaReu(x, k)).join('');
+      h += E ? chips(propias.map(x => x.e)) : propias.map(x => burbujaReu(x, kEv(x.e))).join('');
       h += grupo(k, nombre, R.fijas.filter(m => L.tipoReunion(m) === t).map(m => linFija(m, f)));
     }
     const ext = de('EXTERNA'); h += E ? chips(ext) : grupo('ext', 'Externas', ext.map(linEv));                     // 3. externas (gris), siempre al final del día

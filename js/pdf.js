@@ -45,11 +45,11 @@ export async function pdfSemana(l) {
     if (barra === 'TAL') return grupo('tal', 'Talleres extraescolares', L.rutinaDe(f, { TALLER_ACLE: 1 }).map(m => deMat(m, /^taller(?:es)?\s+(de\s+)?/i)));
     if (barra === 'INFO') return [...grupo('nota', '', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
     if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
+    const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
     const R = L.reunionesDia(f, evs), lineaFija = (e, m) => !e.hora && !e.espacio_id && !e.detalle && m ? [{ b: `${m.ini}-${m.fin}`, x: m.sala_id ? `(${txt(L.nombreEspacio(m.sala_id))})` : '' }] : [];
     // reuniones: la de la semana (consejo, lineal o cambiada solo ese día) es su propia burbuja; la fija que cambia no se repite
-    const reus = L.ORDEN_REU.flatMap(([t, nombre]) => { const k = t === 'PIE' ? 'pie' : 'func'; return [...R.reu.filter(x => x.tipo === t).map(x => { const u = burbuja(k, x.e); u.ls = [...lineaFija(x.e, x.fija), ...u.ls]; return u; }),
+    const reus = L.ORDEN_REU.flatMap(([t, nombre]) => { const k = t === 'PIE' ? 'pie' : 'func'; return [...R.reu.filter(x => x.tipo === t).map(x => { const u = burbuja(KS[L.seccionDe(x.e)] || k, x.e); u.ls = [...lineaFija(x.e, x.fija), ...u.ls]; return u; }),
       ...grupo(k, nombre, R.fijas.filter(m => L.tipoReunion(m) === t).map(m => ({ b: m.ini, x: txt(L.tituloFija(m)) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') })))]; });
-    const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
     return [...R.otros.map(e => burbuja(KS[L.seccionDe(e)] || 'func', e)), ...reus, ...grupo('ext', 'Externas', de('EXTERNA').flatMap(deEv))];
   }) })).filter(f => f.barra === 'ESTUDIANTES' || f.barra === 'FUNCIONARIOS' || f.cells.some(c => c.length)); // información, reforzamiento y talleres: solo si hay
   { const t = filas.find(f => f.barra === 'TAL'); if (t && !filas.some(f => f.barra === 'REF')) t.nombre = 'Talleres y reforzamientos'; }
