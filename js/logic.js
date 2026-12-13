@@ -21,7 +21,7 @@ export const TIPOS = {
   APOD: { n: 'Atención de apoderados', k: 'amber' }, ACLE: { n: 'Taller ACLE', k: 'amber' }
 };
 export const AUS_TIPOS = {
-  LICENCIA: 'Licencia médica', ADMINISTRATIVO: 'Día administrativo', ADMIN_MEDIO: '½ día administrativo',
+  ADMINISTRATIVO: 'Día administrativo', LICENCIA: 'Licencia médica', ADMIN_MEDIO: '½ día administrativo',
   SALIDA_CAMPEONATO: 'Salida pedagógica / Campeonato / Ensayo', CAPACITACION: 'Capacitación', PERMISO: 'Otro permiso'
 };
 export const AREAS = { UTP: 'blue', PIE: 'violet', Convivencia: 'green', Direccion: 'pink', ACLE: 'amber' };

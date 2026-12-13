@@ -854,7 +854,7 @@ const diasEntre = (a, b) => Math.round((L.pd(b) - L.pd(a)) / 864e5) + 1;
 const AYUDA_AUS = { LICENCIA: 'Ingresa el período completo una sola vez. Al guardar eliges el reemplazo para todo el período (contratado o sin reemplazo); si se cubre por bloques, se hace cada día en «Hoy».',
   OTRO: 'Aparecerá en «Hoy» y en el parte diario cada día hábil del período. Los reemplazos de sus bloques se asignan en «Hoy».' };
 function mAusencia(id, opt = {}) {
-  const a0 = get('ausencias', id) || { fecha: opt.fecha || ui.fecha, tipo: 'LICENCIA', jornada: 'AMBAS' }, mh = L.RE_HORAS.exec(a0.jornada || '');
+  const a0 = get('ausencias', id) || { fecha: opt.fecha || ui.fecha, tipo: 'ADMINISTRATIVO', jornada: 'AMBAS' }, mh = L.RE_HORAS.exec(a0.jornada || '');
   const a = { ...(mh ? { ...a0, jornada: 'HORAS', h_ini: mh[1], h_fin: mh[2] } : a0) }; a.dias = diasEntre(a.fecha, a.hasta || a.fecha);
   if (!ed()) return;
   modal(id ? 'Editar ausencia' : 'Registrar ausencia', `<form class="form" data-form="aus" data-id="${esc(id || '')}" ${opt.volver ? `data-volver="${esc(opt.volver)}"` : ''}><p class="muted sm aus-ayuda">${AYUDA_AUS[a.tipo === 'LICENCIA' ? 'LICENCIA' : 'OTRO']}</p>${campos([
