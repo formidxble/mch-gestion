@@ -846,7 +846,7 @@ function migrarV2() {
     var shLee = ss.getSheetByName('LEEME');
     if (shLee) {
       var leeAoa = [
-        ['GESTIÓN · BASE DE DATOS UNIFICADA (v2)'], [''],
+        ['GESTIÓN · BASE DE DATOS UNIFICADA (v2)', ''], ['', ''],
         ['01_Semanas_Clases', 'Semanas lectivas (LECTIVA / RECESO).'],
         ['02_Eventos_Calendario', 'Eventos y detalle horario. espacio_id referencia a 05_Espacios_Edificios.'],
         ['03_Ausencias_Reemplazos', 'Ausencias y reemplazos (cobertura en JSON).'],
@@ -862,7 +862,7 @@ function migrarV2() {
         ['14_Solicitudes', 'Solicitudes de permiso docentes.']
       ];
       var leeSame = shLee.getLastRow() === leeAoa.length && shLee.getLastColumn() >= 2 &&
-        JSON.stringify(shLee.getRange(1, 1, leeAoa.length, 2).getDisplayValues()) === JSON.stringify(leeAoa.map(function (r) { return [r[0] || '', r[1] || '']; }));
+        JSON.stringify(shLee.getRange(1, 1, leeAoa.length, 2).getDisplayValues()) === JSON.stringify(leeAoa);
       if (!leeSame) {
         shLee.clearContents();
         if (shLee.getMaxRows() < leeAoa.length) shLee.insertRowsAfter(shLee.getMaxRows(), leeAoa.length - shLee.getMaxRows());
