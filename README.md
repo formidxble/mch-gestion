@@ -145,7 +145,7 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
   primero** y luego por hora.
 - **Hito vs. detalle:** un mismo evento se ve distinto según la vista. *SIMCE II° medio* es un bloque en el mensual y, en la
   semana, el PDF y el parte diario, despliega su `detalle`. En la ficha del evento, *Detalles* tiene filas de **hora · curso · actividad ·
-  lugar** y **subsecciones** (p. ej. una por ciclo) que se separan con línea punteada. El curso se elige de una lista
+  lugar** y **subsecciones** (p. ej. una por ciclo) que se separan con una línea sutil. El curso se elige de una lista
   (cursos si la sección es Estudiantes; ciclos si es UTP, PIE, Colegio o Externa) o se escribe; el lugar, de la lista de
   espacios o escrito. ▲ ▼ mueven la línea o la subsección. Si un lugar está ocupado a esa hora (otra actividad, clase,
   actividad fija o reserva) o un curso tiene ese día una evaluación (prueba, control, ensayo, SIMCE…), aparece en

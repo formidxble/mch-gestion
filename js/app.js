@@ -135,7 +135,7 @@ const K_SEC = { INFO: 'nota', ESTUDIANTES: 'est', UTP: 'func', PIE: 'pie', COLEG
 /** Color de un evento: el de su sección, igual en el calendario mensual, la Semana, Hoy y el PDF. */
 const kEv = e => K_SEC[L.seccionDe(e)] || 'est';
 const LEY_SEC = [['nota', 'Información'], ['est', 'Estudiantes'], ['func', 'UTP'], ['pie', 'PIE'], ['col', 'Colegio'], ['ext', 'Externa']];
-// Detalle con subsecciones: "== E. Media" se dibuja como separador punteado; cada línea muestra hora, curso, actividad y (lugar).
+// Detalle con subsecciones: "== E. Media" se dibuja con una línea sutil; cada línea muestra hora, curso, actividad y (lugar).
 const detalleHTML = d => { const it = L.parseDetalle(d); return it.length ? `<div class="det">${it.map(i => i.sub !== undefined ? `<div class="dsub">${esc(i.sub)}</div>` : `<div class="dit">${i.hora ? `<b>${esc(i.hora.replace('-', '–'))}</b> ` : ''}${esc(L.textoItem(i))}</div>`).join('')}</div>` : ''; };
 const horaEnTitulo = e => !!e.hora && String(e.titulo).replace('.', ':').includes(String(e.hora).slice(0, 5)); // "11:40 Carta de amor": no repetir la hora
 // En la semana la primera línea muestra solo la hora propia del evento (nunca una deducida del detalle: cada curso tiene la suya).
@@ -776,7 +776,7 @@ const pie = (existe, f, extra) => `${existe ? `<button class="btn danger" data-a
 
 // ============ modales de dominio ============
 const SEC_OPC = Object.entries(L.SECCIONES);
-// Editor de «Detalles»: líneas de hora · curso (o ciclo) · actividad · lugar, y subsecciones (p. ej. por ciclo) con línea punteada.
+// Editor de «Detalles»: líneas de hora · curso (o ciclo) · actividad · lugar, y subsecciones (p. ej. por ciclo) con una línea sutil.
 // Curso y lugar se eligen de una lista o se escriben; ▲ ▼ mueven la línea o la subsección.
 const movDet = `<span class="dmv"><button type="button" class="ibtn sm" data-a="det-mv" data-n="-1" aria-label="Subir" title="Subir">▲</button><button type="button" class="ibtn sm" data-a="det-mv" data-n="1" aria-label="Bajar" title="Bajar">▼</button></span>`;
 const filaDet = i => i.sub !== undefined
@@ -787,7 +787,7 @@ const opcCurso = sec => (sec === 'ESTUDIANTES' || sec === 'INFO' ? [...cursosOrd
 const opcLugar = () => all('espacios').slice().sort(L.porOrdenEsp).map(x => `<option value="${esc(x.nombre)}">`).join('');
 const editorDet = (d, sec) => `<div class="detedit"><div class="dhead"><b>Detalles</b><span class="muted sm">Cada línea: hora, curso o ciclo, actividad y lugar (elige de la lista o escribe). Si cada curso o ciclo tiene su propio horario, deja vacío el Horario de arriba y agrega una subsección por ciclo.</span></div>
   <div class="drows">${L.parseDetalle(d).map(filaDet).join('')}</div>
-  <div class="row sm"><button type="button" class="btn sm" data-a="det-add" data-t="item">${ic('plus')} Línea</button><button type="button" class="btn sm" data-a="det-add" data-t="sub">${ic('plus')} Subsección (línea punteada)</button></div>
+  <div class="row sm"><button type="button" class="btn sm" data-a="det-add" data-t="item">${ic('plus')} Línea</button><button type="button" class="btn sm" data-a="det-add" data-t="sub">${ic('plus')} Subsección</button></div>
   <datalist id="dl-dcur">${opcCurso(sec)}</datalist><datalist id="dl-lugar">${opcLugar()}</datalist>
   <input type="hidden" name="detalle" value="${esc(d || '')}"></div>`;
 function syncDet(form) { const h = form && form.querySelector('[name=detalle]'); if (!h) return; h.value = L.serializarDetalle([...form.querySelectorAll('.drow')].map(r => { const v = k => (r.querySelector(`[data-f=${k}]`) || {}).value || ''; return r.classList.contains('dsubrow') ? { sub: v('sub') } : { hora: v('hora').trim(), curso: v('curso'), act: v('act'), lugar: v('lugar') }; }).filter(i => i.sub !== undefined ? i.sub.trim() : (i.hora || i.curso || i.act || i.lugar))); }

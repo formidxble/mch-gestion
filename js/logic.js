@@ -577,7 +577,7 @@ export const ordenSec = e => { const s = seccionDe(e); return s === 'INFO' ? -1 
 
 // ---------- detalle con subsecciones ----------
 // Formato guardado en `detalle` (una línea por elemento, legible en Excel):
-//   ## E. Media                         → subsección (línea punteada). "== E. Media" también se acepta, pero en
+//   ## E. Media                         → subsección (separada con una línea sutil). "== E. Media" también se acepta, pero en
 //                                          Google Sheets una celda que empieza con "=" se toma como fórmula.
 //   08:10 | 2° Medios | Acto | Gimnasio  → hora | curso | actividad | lugar (cualquiera puede ir vacío)
 //   08:00 Ingreso estudiantes            → forma simple: hora + actividad

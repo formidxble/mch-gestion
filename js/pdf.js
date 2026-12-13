@@ -94,7 +94,6 @@ export async function pdfSemana(l) {
   doc.setFont(FN, 'bold').setFontSize(10);
   dias.forEach((f, i) => { const x = M + i * cw; doc.setFillColor(232, 238, 246).roundedRect(x + 1, y, cw - 2, 15, 4, 4, 'F'); doc.setTextColor(...NAVY).text(txt(`${L.DIAS[i + 1]} ${+f.slice(8)}`), x + cw / 2, y + 10.5, { align: 'center' }); });
   y += 18;
-  const discontinua = (x1, x2, yy, col) => { doc.setDrawColor(...col).setLineWidth(0.7); for (let x = x1; x < x2; x += 4) doc.line(x, yy, Math.min(x + 2, x2), yy); };
   for (const f of filas) {
     if (f.nombre) {
     doc.setDrawColor(200, 210, 224).setLineWidth(0.6).line(M, y + BARRA - 1, W - M, y + BARRA - 1); doc.setFillColor(...GOLD).rect(M, y + 1.5, 2, BARRA - 3, 'F');
@@ -109,7 +108,7 @@ export async function pdfSemana(l) {
         if (bu.h) { ty += bu.hs; doc.setFont(FN, 'bold').setFontSize(bu.hs).setTextColor(...tx).text(bu.h, tx0, ty); ty += bu.hs * (IL - 1); }
         if (bu.t) { doc.setFont(FN, 'bold').setFontSize(bu.fs).setTextColor(...tx); for (const t of bu.tl) { ty += bu.fs; doc.text(t, tx0, ty); ty += bu.fs * (IL - 1); } }
         for (const ln of bu.ls) {
-          if (ln.sub !== undefined) { discontinua(tx0, x + cw - 6, ty + 2, bd); ty += 4 + bu.hs; doc.setFont(FN, 'bold').setFontSize(bu.hs - 0.3).setTextColor(...tx).text(ln.sub.toUpperCase(), tx0, ty); ty += bu.hs * (IL - 1); continue; }
+          if (ln.sub !== undefined) { doc.setDrawColor(222, 228, 236).setLineWidth(0.5).line(tx0, ty + 2, x + cw - 6, ty + 2); ty += 4 + bu.hs; doc.setFont(FN, 'bold').setFontSize(bu.hs - 0.3).setTextColor(...tx).text(ln.sub.toUpperCase(), tx0, ty); ty += bu.hs * (IL - 1); continue; }
           let first = true; for (const t of (ln.tl.length ? ln.tl : [''])) { ty += bu.hs; if (first && ln.b) doc.setFont(FN, 'bold').setFontSize(bu.hs).setTextColor(...tx).text(ln.b, tx0, ty); doc.setFont(FN, 'normal').setFontSize(bu.hs).setTextColor(...tx).text(t, tx0 + ln.pw, ty); ty += bu.hs * (IL - 1); first = false; }
         }
         if (bu.mas) { ty += bu.hs; doc.setFont(FN, 'bold').setFontSize(bu.hs).setTextColor(194, 24, 91).text(`+${bu.mas} más (ver plataforma)`, tx0, ty); }
