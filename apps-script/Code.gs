@@ -154,8 +154,10 @@ function api(cuerpo) {
     if (!role) return JSON.stringify({ ok: false, code: 403, error: 'La cuenta ' + email + ' no está autorizada. Pide acceso a la Jefatura de UTP.' });
     var req = JSON.parse(cuerpo || '{}');
     if (!(req.ops || []).length) { try { respaldar_(false); } catch (e) { console.error('respaldo', e); } } // al abrir la app: copia si corresponde
-    var u = { ok: true, email: email, role: role, func_id: us.func_id }; registrarAcceso_(u, 'Apps Script');
-    return JSON.stringify(conAccesos_(procesar_(req, u), req, u));
+    var u = { ok: true, email: email, role: role, func_id: us.func_id };
+    var res = procesar_(req, u);
+    registrarAcceso_(u, 'Apps Script');
+    return JSON.stringify(conAccesos_(res, req, u));
   } catch (err) { console.error(err); return JSON.stringify({ ok: false, code: 500, error: 'Error interno del servidor.' }); }
 }
 
@@ -171,6 +173,8 @@ function registrarAcceso_(u, via) {
     var sh = hoja_(SpreadsheetApp.getActiveSpreadsheet(), 'accesos', ACCESOS_COLS);
     sh.appendRow([Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'), u.email, u.role, u.func_id || '', via]);
     if (sh.getLastRow() > ACCESOS_MAX + 500) sh.deleteRows(2, sh.getLastRow() - ACCESOS_MAX - 1); // conserva los últimos ACCESOS_MAX
+    SpreadsheetApp.flush();
+    PropertiesService.getScriptProperties().setProperty('ULTIMA', String(Date.now()));
   } catch (e) { console.error('acceso', e); }
 }
 /** Si un administrador lo pide (`accesos: true`), agrega a la respuesta los últimos 300 ingresos (más recientes primero). */
@@ -225,8 +229,9 @@ function doPost(e) {
     var req = JSON.parse(e.postData.contents || '{}');
     var u = autenticar_(req.token);
     if (!u.ok) return json_(u);
+    var res = procesar_(req, u);
     registrarAcceso_(u, 'GitHub Pages');
-    return json_(conAccesos_(procesar_(req, u), req, u));
+    return json_(conAccesos_(res, req, u));
   } catch (err) {
     console.error(err);
     return json_({ ok: false, code: 500, error: 'Error interno del servidor.' });
@@ -331,7 +336,7 @@ function sincronizar_(ops, since, u) {
   var rev = Number(all.REV) || 0, desde = since > 0 ? since : -1; // descarga completa: incluye filas escritas a mano (sin _rev)
   var porTabla = {};
   ops.forEach(function (o) { (porTabla[o.t] = porTabla[o.t] || []).push(o); });
-  var nuevas = {};
+  var nuevas = {}, verif = {};
   if (ops.length) rev++;
   var changes = {};
   Object.keys(TABLAS).forEach(function (t) {
@@ -348,14 +353,31 @@ function sincronizar_(ops, since, u) {
     var head = vals[0], col = {};
     head.forEach(function (h, i) { col[h] = i; });
     if (tocada) {
-      var fila = {};
-      for (var r = 1; r < vals.length; r++) fila[vals[r][col.id]] = r;
+      var fila = {}, vt = verif[t] = { sh: sh, head: head, col: col, byId: {}, absent: [] };
+      for (var r = 1; r < vals.length; r++) if (vals[r][col.id]) fila[vals[r][col.id]] = r;
       tocada.forEach(function (o) {
         var r = fila[o.id];
-        if (r == null) { if (o.del) return; r = vals.length; fila[o.id] = r; vals.push(head.map(function () { return ''; })); vals[r][col.id] = o.id; }
-        if (o.del) { vals[r][col._del] = '1'; }
-        else {
-          TABLAS[t].forEach(function (c) { if (c !== 'id' && o.row && o.row[c] !== undefined) vals[r][col[c]] = limpiar_(o.row[c]); });
+        if (r == null) {
+          if (o.del) { vt.absent.push({ opId: o.opId || '', t: t, id: o.id, rev: rev }); return; }
+          r = vals.length; fila[o.id] = r; vals.push(head.map(function () { return ''; })); vals[r][col.id] = o.id;
+        }
+        var ent = vt.byId[o.id];
+        if (!ent) ent = vt.byId[o.id] = { id: o.id, opIds: [], rowIdx: r + 1, del: false, expected: {} };
+        if (o.opId && ent.opIds.indexOf(o.opId) < 0) ent.opIds.push(o.opId);
+        ent.rowIdx = r + 1;
+        ent.del = !!o.del;
+        if (o.del) {
+          vals[r][col._del] = '1';
+          ent.expected = null;
+        } else {
+          if (!ent.expected) ent.expected = {};
+          TABLAS[t].forEach(function (c) {
+            if (c !== 'id' && o.row && o.row[c] !== undefined) {
+              var valLim = limpiar_(o.row[c]);
+              vals[r][col[c]] = valLim;
+              ent.expected[col[c]] = normVerif_(valLim);
+            }
+          });
           vals[r][col._del] = '';
         }
         vals[r][col._rev] = String(rev); vals[r][col._por] = u.email;
@@ -394,8 +416,44 @@ function sincronizar_(ops, since, u) {
     }
     if (cout.length) changes.cumpleanos = cout;
   }
-  if (ops.length) { SpreadsheetApp.flush(); nuevas.REV = String(rev); nuevas.ULTIMA = String(Date.now()); props.setProperties(nuevas); }
-  return { ok: true, rev: rev, externo: Number(all.EXTERNO) || 0, respaldo: Number(all.RESPALDO) || 0, role: u.role, email: u.email, yo: u.func_id || '', changes: changes };
+  var ack = [], fallidas = [];
+  if (ops.length) {
+    SpreadsheetApp.flush();
+    Object.keys(verif).forEach(function (t) {
+      var v = verif[t];
+      v.absent.forEach(function (a) { ack.push(a); });
+      var ids = Object.keys(v.byId);
+      if (!ids.length) return;
+      var minR = Infinity, maxR = 0;
+      ids.forEach(function (id) { var rIdx = v.byId[id].rowIdx; if (rIdx < minR) minR = rIdx; if (rIdx > maxR) maxR = rIdx; });
+      var leidas = null;
+      if (!(ids.length <= 15 && (maxR - minR) > 60)) leidas = v.sh.getRange(minR, 1, maxR - minR + 1, v.head.length).getDisplayValues();
+      ids.forEach(function (id) {
+        var it = v.byId[id];
+        var actual = leidas ? leidas[it.rowIdx - minR] : v.sh.getRange(it.rowIdx, 1, 1, v.head.length).getDisplayValues()[0];
+        var okFila = !!(actual && normVerif_(actual[v.col.id]) === it.id &&
+          String(actual[v.col._rev] || '') === String(rev) &&
+          Boolean(actual[v.col._del]) === Boolean(it.del));
+        if (okFila && !it.del && it.expected) {
+          Object.keys(it.expected).forEach(function (cIdx) {
+            if (normVerif_(actual[cIdx]) !== it.expected[cIdx]) okFila = false;
+          });
+        }
+        if (okFila) {
+          if (it.opIds.length) it.opIds.forEach(function (oid) { ack.push({ opId: oid, t: t, id: it.id, rev: rev }); });
+          else ack.push({ opId: '', t: t, id: it.id, rev: rev });
+        } else {
+          fallidas.push({ t: t, id: it.id });
+        }
+      });
+    });
+    if (fallidas.length) {
+      console.error('verificacion fallida', JSON.stringify(fallidas));
+      return { ok: false, code: 500, verified: false, error: 'La Hoja de Google no confirmó el guardado de ' + fallidas.length + ' cambio(s). Se reintentará automáticamente.' };
+    }
+    nuevas.REV = String(rev); nuevas.ULTIMA = String(Date.now()); props.setProperties(nuevas);
+  }
+  return { ok: true, rev: rev, verified: true, ack: ops.length ? ack : [], externo: Number(all.EXTERNO) || 0, respaldo: Number(all.RESPALDO) || 0, role: u.role, email: u.email, yo: u.func_id || '', changes: changes };
 }
 
 /** Texto plano acotado; neutraliza valores que Sheets interpretaría como fórmula. */
@@ -403,6 +461,10 @@ function limpiar_(v) {
   if (v == null) return '';
   var s = String(v).slice(0, MAX_CELDA);
   return /^[=+@]/.test(s) ? "'" + s : s;
+}
+function normVerif_(v) {
+  var s = String(v == null ? '' : v);
+  return s.charAt(0) === "'" ? s.slice(1) : s;
 }
 
 function autenticar_(token) {

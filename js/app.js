@@ -45,6 +45,21 @@ const materia = b => { const d = String(b.detalle || ''); const p = d.split('·'
 const rango = b => `${b.ini}–${b.fin}`;
 
 // ============ render ============
+let flashGuardadoHasta = 0;
+function syncInfo() {
+  const e = S.estado, pend = S.pendientes(), rech = S.cambiosRechazados().length;
+  let st, cls = '';
+  if (!S.nube) st = ['Modo local', 'gray'];
+  else if (!S.sesionValida()) { st = ['Inicia sesión', 'amber']; cls = pend ? 'warn' : ''; }
+  else if (e.sync === 'offline') { st = [pend ? `Sin conexión · ${pend}` : 'Sin conexión', 'amber']; cls = pend ? 'warn' : ''; }
+  else if (e.sync === 'sincronizando') { st = [pend ? `Guardando… · ${pend}` : 'Sincronizando…', 'blue']; cls = 'busy'; }
+  else if (rech > 0) { st = [`Error al guardar · ${rech}`, 'pink']; cls = 'warn'; }
+  else if (e.sync === 'error' || e.lsError) { st = [pend ? `Error al guardar · ${pend}` : 'Error de sincronización', 'pink']; cls = 'warn'; }
+  else if (pend > 0) { st = [`Por guardar · ${pend}`, 'amber']; cls = 'warn'; }
+  else if (e.sync === 'ok') st = ['Sincronizado', 'green'];
+  else { st = ['Conectando…', 'blue']; cls = 'busy'; }
+  return { st, cls, pend, rech, e };
+}
 function render(fondo) {
   const a = document.activeElement; // una actualización de fondo (sincronización) no debe pisar lo que se está escribiendo en línea
   if (fondo === true && a && a.closest && a.closest('#view') && a.dataset.inline) { pendFondo = true; return; }
@@ -54,16 +69,33 @@ function render(fondo) {
   $('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" class="pill ${ui.view === k || (k === 'hoy' && ui.view === 'plan') ? 'on' : ''}">${n}</a>`).join('');
   { const cfg = document.querySelector('.tools a[href="#config"]'); if (cfg) cfg.hidden = S.esDocente(); }
   $('#bnav').innerHTML = NAV.map(([k, n, i]) => `<a href="#${k}" class="${ui.view === k || (k === 'hoy' && ui.view === 'plan') ? 'on' : ''}">${ic(i)}<span>${n}</span></a>`).join('');
-  const e = S.estado, pend = S.pendientes();
-  const st = { local: ['Modo local', 'gray'], ok: ['Sincronizado', 'green'], sincronizando: ['Sincronizando…', 'blue'], pendiente: ['Conectando…', 'blue'], offline: ['Sin conexión', 'amber'], error: ['Error de sincronización', 'pink'], sesion: ['Inicia sesión', 'amber'] }[e.sync];
-  $('#sync').innerHTML = `<span class="dot ${st[1]}"></span><span class="lbl">${st[0]}${pend && S.nube ? ` · ${pend}` : ''}</span>`;
-  $('#sync').title = e.error || (e.email ? e.email + ' · ' + e.rol : '');
+  const { st, cls, pend, rech, e } = syncInfo(), syncEl = $('#sync');
+  syncEl.className = 'sync' + (cls ? ' ' + cls : '') + (Date.now() < flashGuardadoHasta ? ' saved-flash' : '');
+  syncEl.dataset.a = 'ver-sync';
+  syncEl.setAttribute('role', 'button');
+  syncEl.tabIndex = 0;
+  syncEl.innerHTML = `<span class="dot ${st[1]}"></span><span class="lbl">${st[0]}</span>`;
+  syncEl.title = e.error || (e.email ? `${e.email} · ${e.rol}${e.rev ? ' · rev ' + e.rev : ''} (ver estado de guardado)` : 'Ver estado de guardado');
   const v = $('#view'), y = window.scrollY;
   if (!all('funcionarios').length && ui.view !== 'config') v.innerHTML = vacio();
   else v.innerHTML = ({ hoy: vHoy, semana: vSemana, calendario: vCal, horarios: vHorarios, ...D.vistas, plan: () => P.vPlan(head), config: vCfg, revision: vRevision }[ui.view] || vHoy)();
   window.scrollTo(0, y);
   $('#login').hidden = !(S.nube && !S.sesionValida() && !S.estado.rol);
-  $('#banner').innerHTML = S.nube && !S.sesionValida() && S.estado.rol ? `<div class="banner">${ic('alert')} Sesión expirada: ves la copia guardada en este dispositivo. <button class="btn sm" data-a="relogin">Iniciar sesión</button></div>` : (e.sync === 'error' && e.error ? `<div class="banner pink">${ic('alert')} ${esc(e.error)}</div>` : '');
+  let ban = '';
+  if (S.nube && !S.sesionValida() && e.rol) {
+    ban = `<div class="banner">${ic('alert')}<div>Sesión expirada: ves la copia guardada en este dispositivo.${pend ? ` Hay <b>${pend}</b> cambio${pend === 1 ? '' : 's'} pendiente${pend === 1 ? '' : 's'} de subir.` : ''}</div><button class="btn sm" data-a="relogin">Iniciar sesión</button></div>`;
+  } else if (S.nube && rech > 0) {
+    ban = `<div class="banner pink">${ic('alert')}<div><b>${rech} cambio${rech === 1 ? '' : 's'} rechazado${rech === 1 ? '' : 's'} por la Hoja de Google:</b> no pudieron guardarse en la nube.</div><button class="btn sm dark" data-a="ver-sync">Revisar y recuperar</button></div>`;
+  } else if (S.nube && (e.sync === 'error' || e.lsError) && e.error) {
+    ban = `<div class="banner pink">${ic('alert')}<div>${esc(e.error)}</div><button class="btn sm" data-a="sync">Reintentar ahora</button><button class="btn sm" data-a="ver-sync">Ver estado</button></div>`;
+  } else if (S.nube && e.sync === 'offline' && pend > 0) {
+    ban = `<div class="banner">${ic('alert')}<div>Sin conexión: tienes <b>${pend}</b> cambio${pend === 1 ? '' : 's'} guardado${pend === 1 ? '' : 's'} solo en este dispositivo. No cierres esta pestaña hasta que sincronice.</div><button class="btn sm" data-a="ver-sync">Ver / respaldar</button></div>`;
+  } else if (S.nube && pend > 0 && e.pendDesde && Date.now() - e.pendDesde > 10000) {
+    ban = `<div class="banner">${ic('alert')}<div>Hay <b>${pend}</b> cambio${pend === 1 ? '' : 's'} pendiente${pend === 1 ? '' : 's'} de subir a la Hoja de Google.</div><button class="btn sm" data-a="sync">Forzar guardado</button><button class="btn sm" data-a="ver-sync">Ver estado</button></div>`;
+  } else if (!S.nube && e.editadoLocal && !ui.ocultaLocalWarn) {
+    ban = `<div class="banner">${ic('alert')}<div>Estás en <b>Modo local</b>: los cambios NO se suben a la Hoja de Google.</div><button class="btn sm" data-a="exportar">Descargar .xlsx</button><button class="btn sm" data-a="cerrar-local-warn">Entendido</button></div>`;
+  }
+  $('#banner').innerHTML = ban;
 }
 let raf, pendFondo = false, hayFrente = false; const pedir = fondo => { if (fondo !== true) hayFrente = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const f = !hayFrente; hayFrente = false; render(f); }); };
 const vacio = () => `<div class="empty card"><h2>Bienvenido/a a Gestión</h2><p>Aún no hay datos cargados. ${adm() ? 'Carga la <b>base de datos unificada</b> (.xlsx) para comenzar.' : 'Pide a la Jefatura de UTP que cargue la base de horarios.'}</p>${adm() ? `<a class="btn dark" href="#config">${ic('gear')} Ir a Configuración</a>` : ''}</div>`;
@@ -749,6 +781,37 @@ const ESQ = {
     f: () => [{ k: 'inicio', label: 'Lunes de inicio', type: 'date', req: 1, w: 'half' }, { k: 'tipo', label: 'Tipo', type: 'select', options: [['LECTIVA', 'Semana lectiva (cuenta)'], ['RECESO', 'Receso / no lectiva (no cuenta)']], w: 'half' }, { k: 'semestre', label: 'Semestre', type: 'select', options: [1, 2], w: 'half' }, { k: 'etiqueta', label: 'Etiqueta (recesos)', w: 'half' }] }
 };
 function optEsp() { return [['', '— Sin espacio —']].concat(Object.entries(L.EDIFICIOS).map(([k, n]) => ({ group: n, items: all('espacios').filter(s => s.edificio === k).sort(L.porOrdenEsp).map(s => [s.id, s.nombre]) }))); }
+const TABLA_NOM = { semanas: 'Semanas', eventos: 'Eventos', ausencias: 'Ausencias', funcionarios: 'Funcionarios', cursos: 'Cursos', espacios: 'Espacios', bloques: 'Horarios', matriz: 'Actividades fijas', proyectos: 'Proyectos', tareas: 'Tareas', reservas: 'Reservas', suspensiones: 'Sin clases', solicitudes: 'Solicitudes', cumpleanos: 'Cumpleaños' };
+const horaCorta = ts => ts ? new Date(ts).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+const descOp = o => { const r = (o && o.row) || {}; return r.titulo || L.nombreCompleto(r) || r.nombre || r.motivo || r.actividad || (o && o.id) || ''; };
+function mSync() {
+  const { st, e } = syncInfo(), pend = S.colaPendiente(), rech = S.cambiosRechazados(), hist = S.historialGuardados();
+  const verTxt = !S.nube ? 'Modo local (sin Hoja)'
+    : e.verificado === true ? '<span class="tag green">Activa (post-escritura)</span>'
+    : e.verificado === false ? '<span class="tag amber">Requiere actualizar Code.gs</span>'
+    : 'Pendiente';
+  const verPend = pend.slice(0, 50).map(o => `<li class="sync-item"><div><b>${esc(descOp(o))}</b><small>${esc(TABLA_NOM[o.t] || o.t)} · ${o.del ? 'Eliminar' : 'Guardar'}${o.ts ? ' · ' + horaCorta(o.ts) : ''}</small></div></li>`).join('');
+  const verRech = rech.map(r => `<li class="sync-item"><div><b>${esc(descOp(r.op))}</b><small>${esc(TABLA_NOM[r.op && r.op.t] || (r.op && r.op.t) || '')} · ${r.code ? esc(String(r.code)) + ': ' : ''}${esc(r.error || 'Rechazado')}</small></div><div class="row"><button class="btn sm dark" data-a="rech-reint" data-id="${esc(r.op && r.op.opId || '')}">Reintentar</button><button class="btn sm" data-a="rech-desc" data-id="${esc(r.op && r.op.opId || '')}">Descartar</button></div></li>`).join('');
+  const verHist = hist.slice(0, 15).map(h => `<li class="sync-item"><div><b>${h.count} ${h.count === 1 ? 'cambio' : 'cambios'} (${esc((h.tablas || []).map(t => TABLA_NOM[t] || t).join(', '))})</b><small>${horaCorta(h.ts)} · rev #${h.rev || 0}</small></div><span class="tag ${h.verificado ? 'green' : 'gray'}">${h.verificado ? 'Verificado' : 'Confirmado'}</span></li>`).join('');
+  modal('Estado de guardado', `<div class="sync-m">
+    <div class="sel flat lic-ficha">
+      <div class="stat"><b><span class="dot ${st[1]}"></span> ${esc(st[0])}</b><small>Estado actual</small></div>
+      <div class="stat"><b>#${e.rev || 0}</b><small>Revisión en la Hoja</small></div>
+      <div class="stat"><b>${verTxt}</b><small>Verificación de lectura</small></div>
+      <div class="stat"><b>${horaCorta(e.ultima)}</b><small>Última confirmación</small></div>
+    </div>
+    ${e.error && (e.sync === 'error' || e.lsError) ? `<div class="alert pink">${ic('alert')}<div>${esc(e.error)}</div></div>` : ''}
+    ${pend.length ? `<h4>Cambios pendientes de subir (${pend.length})</h4>
+      <ul class="sync-ul">${verPend}${pend.length > 50 ? `<li class="sync-item"><small>…y ${pend.length - 50} más en cola</small></li>` : ''}</ul>
+      <div class="row sm">${S.nube ? `<button class="btn dark" data-a="sync">${ic('cloud')} Guardar ahora en la Hoja</button>` : ''}<button class="btn" data-a="descargar-pend">Descargar respaldo (.json)</button></div>` : ''}
+    ${rech.length ? `<h4>Cambios rechazados por la Hoja (${rech.length})</h4>
+      <p class="muted sm">Estos cambios no pudieron guardarse en la Hoja de Google; los demás cambios válidos sí se guardaron.</p>
+      <ul class="sync-ul">${verRech}</ul>
+      <div class="row sm"><button class="btn dark" data-a="rech-reint">Reintentar todos</button><button class="btn" data-a="rech-desc">Descartar todos</button><button class="btn" data-a="descargar-pend">Descargar respaldo (.json)</button></div>` : ''}
+    <h4>Últimos guardados confirmados</h4>
+    ${hist.length ? `<ul class="sync-hist">${verHist}</ul>` : '<p class="muted sm">Aún no hay guardados registrados en esta sesión.</p>'}
+  </div>`, `${S.nube ? '<button class="btn" data-a="sync">Sincronizar ahora</button>' : ''}<span class="grow"></span><button class="btn dark" data-a="cerrar">Cerrar</button>`, 'wide');
+}
 function vCfg() {
   const tabs = `<div class="pills scroll"><button class="pill ${ui.cfg === 'datos' ? 'on' : ''}" data-a="cfg" data-v="datos">Datos y conexión</button>${Object.entries(ESQ).map(([k, e]) => `<button class="pill ${ui.cfg === k ? 'on' : ''}" data-a="cfg" data-v="${k}">${e.n}<i>${all(k).length}</i></button>`).join('')}</div>`;
   const btnPreview = adm() ? `<a class="btn" href="#mi-dia">${ic('eye')} Previsualizar vista docente</a>` : '';
@@ -766,7 +829,7 @@ function vCfg() {
         ${adm() ? `<label class="btn wide filebtn">${ic('plus')} Elegir archivo original<input type="file" accept=".xlsx,.xls,.csv" data-c="import" hidden></label>` : ''}</div>
       ${ed() ? `<div class="card"><h3>Limpieza del calendario</h3><p class="muted sm">${(n => n ? `<b>${n} evento${n === 1 ? '' : 's'}</b> aparece${n === 1 ? '' : 'n'} dos veces el mismo día: como hito del mensual y como actividad de la semana.` : 'No hay hitos del mensual repetidos en la semana.')(L.paresDuplicados().length)}</p><button class="btn wide" data-a="ver-dup">Revisar y unir repetidos</button></div>` : ''}
       <div class="card"><h3>Conexión</h3><p><span class="dot ${S.nube ? 'green' : 'gray'}"></span> ${S.nube ? (S.modoGAS ? 'Conectado a la Hoja de Google (app servida por Apps Script)' + (S.estado.respaldo ? ` · último respaldo automático: ${new Date(S.estado.respaldo).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} (carpeta «SIG-UTP Respaldos» en Drive)` : ' · respaldo automático: aún sin copias') : 'Conectado a Google Sheets (nube)') : '<b>Modo local</b>: los datos viven solo en este navegador. Para trabajar con la Hoja de Google del colegio, abre la app desde el enlace de la <b>aplicación web de Apps Script</b> (termina en <code>/exec</code>).'}</p>
-        ${S.nube ? `<p class="muted sm">Cuenta: <b>${esc(e.email || '—')}</b> · Rol: <b>${esc(e.rol || '—')}</b><br>Cambios pendientes de subir: <b>${S.pendientes()}</b>${e.ultima ? ' · Última sincronización ' + new Date(e.ultima).toLocaleTimeString('es-CL') : ''}</p><div class="row"><button class="btn" data-a="sync">Sincronizar ahora</button><button class="btn" data-a="recargar-todo">Recargar todo desde la Hoja</button><button class="btn" data-a="salir">Cerrar sesión y borrar datos de este equipo</button></div>`
+        ${S.nube ? `<p class="muted sm">Cuenta: <b>${esc(e.email || '—')}</b> · Rol: <b>${esc(e.rol || '—')}</b> · Revisión: <b>#${e.rev || 0}</b> · Verificación de lectura: <b>${e.verificado === true ? 'Activa' : e.verificado === false ? 'Pendiente actualizar Code.gs' : '—'}</b><br>Cambios pendientes de subir: <b>${S.pendientes()}</b>${S.cambiosRechazados().length ? ` · Rechazados: <b class="pink">${S.cambiosRechazados().length}</b>` : ''}${e.ultima ? ' · Última sincronización ' + new Date(e.ultima).toLocaleTimeString('es-CL') : ''}</p><div class="row"><button class="btn" data-a="sync">Sincronizar ahora</button><button class="btn" data-a="ver-sync">Estado e historial de guardado</button><button class="btn" data-a="recargar-todo">Recargar todo desde la Hoja</button><button class="btn" data-a="salir">Cerrar sesión y borrar datos de este equipo</button></div>`
         : '<p class="muted sm">Para trabajar varios usuarios a la vez, sigue el README: crea la planilla, despliega el Apps Script y completa <code>config.js</code>.</p>'}</div>
       <div class="card"><h3>Roles</h3><p class="muted sm"><b>admin</b>: todo, incluida la configuración e importación. <b>editor</b>: eventos, ausencias, reemplazos y foco semanal. <b>lector</b>: solo consulta. Los permisos se administran en la hoja <code>usuarios</code> de la planilla maestra.</p>
         ${adm() && !all('semanas').length ? `<button class="btn" data-a="gen-sem">Generar semanas lectivas ${CFG.ANIO || ''}</button>` : ''}</div>
@@ -1055,7 +1118,7 @@ function guardar(f) {
     if (t === 'matriz') { o.participantes_ids = String(o.participantes_ids || '').split(',').map(x => L.idPersona(x.trim())).filter(L.esIdF).join(','); delete base.participantes; }
     put(t, { ...base, ...o, id: nid });
   }
-  cerrarModal(); toast('Guardado', 'ok');
+  cerrarModal(); toast('Guardado', S.nube ? '' : 'ok');
 }
 /** Ventana sobre el editor (sin cerrarlo) con el horario de cada curso el día de la actividad: una tabla por ciclo,
  *  bloques en filas y cursos en columnas; se marcan los bloques que cruzan la hora de la actividad y los cursos sin clases. */
@@ -1245,8 +1308,19 @@ const A = {
   mes: el => ui.mes = el.dataset.m, 'sec-mes': el => ui.secMes = el.dataset.v, htab: el => ui.hTab = el.dataset.v, ciclo: el => { ui.ciclo = el.dataset.v; ui.curso = ''; }, curso: el => ui.curso = el.dataset.v,
   'ver-curso': el => { ui.curso = el.dataset.id; ui.hTab = 'curso'; }, sabdia: el => ui.sabDia = +el.dataset.v, sabj: el => ui.sabJ = el.dataset.v, edif: el => ui.edificio = el.dataset.v, 'esp-ord': () => { ui.espOrd = !ui.espOrd; }, 'rev-fix': el => revFix(el.dataset.t, el.dataset.id), 'rev-g': el => { ui.revG = el.dataset.v; ui.revN = 0; }, 'rev-s': el => { ui.revS = el.dataset.v; ui.revN = 0; }, 'rev-mas': () => { ui.revN = (ui.revN || 60) + 60; }, 'rev-ign-ver': () => { ui.revIgn = !ui.revIgn; },
   'rev-ign': el => { const s = revIgn(), k = el.dataset.k; if (s.has(k)) s.delete(k); else s.add(k); try { localStorage.setItem(REV_IGN, JSON.stringify([...s])); } catch { } }, 'ver-sol': el => mSolicitud(el.dataset.id), 'sol-aprobar': el => resolverSol(el.dataset.id, true), 'sol-rechazar': el => resolverSol(el.dataset.id, false), 'esp-mover': el => moverEsp(el.dataset.id, '', +el.dataset.n), cfg: el => { ui.cfg = el.dataset.v; ui.q = ''; }, 'cfg-ord': el => { const k = el.dataset.k, o = ui.ord; ui.ord = o && o.t === ui.cfg && o.k === k ? (o.dir > 0 ? { t: ui.cfg, k, dir: -1 } : null) : { t: ui.cfg, k, dir: 1 }; },
-  exportar: () => exportarLibro().catch(e => toast(e.message, 'err')), sync: () => S.sincronizar(), 'recargar-todo': () => { S.recargarTodo(); toast('Descargando la Hoja completa…'); }, relogin: () => { $('#login').hidden = false; },
-  salir: el => { if (!el.dataset.ok) { el.dataset.ok = 1; el.textContent = '¿Seguro? Toca de nuevo'; return; } S.cerrarSesion(true); },
+  exportar: () => exportarLibro().catch(e => toast(e.message, 'err')),
+  'ver-sync': () => mSync(),
+  'cerrar-local-warn': () => { ui.ocultaLocalWarn = true; },
+  'descargar-pend': () => {
+    const b = new Blob([S.respaldoPendienteJSON()], { type: 'application/json' }), u = URL.createObjectURL(b), a = document.createElement('a');
+    a.href = u; a.download = `Gestion-pendientes_${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 2000); toast('Respaldo descargado', 'ok');
+  },
+  'rech-reint': el => { S.reintentarRechazado(el.dataset.id || ''); toast('Reintentando guardado…'); if ($('#modal-root .sync-m')) mSync(); },
+  'rech-desc': el => { S.descartarRechazado(el.dataset.id || ''); toast('Descartado'); if ($('#modal-root .sync-m')) mSync(); },
+  sync: async () => { await S.sincronizar(); if (S.estado.sync === 'ok' && !S.pendientes()) toast('Sincronizado con la Hoja' + (S.estado.rev ? ' (rev ' + S.estado.rev + ')' : ''), 'ok'); if ($('#modal-root .sync-m')) mSync(); },
+  'recargar-todo': () => { S.recargarTodo(); toast('Descargando la Hoja completa…'); }, relogin: () => { $('#login').hidden = false; },
+  salir: el => { if (!el.dataset.ok) { el.dataset.ok = 1; const p = S.pendientes(); el.textContent = p ? `Hay ${p} cambios sin subir · Toca de nuevo para salir igual` : '¿Seguro? Toca de nuevo'; return; } S.cerrarSesion(true); },
   'ver-accesos': async () => { ui.acc = 'cargando'; pedir(); ui.acc = (await S.cargarAccesos()) || 'error'; pedir(); },
   'gen-sem': () => { S.bulk('semanas', L.generarSemanas(CFG.ANIO || new Date().getFullYear())); toast('Semanas lectivas generadas', 'ok'); }
 };
@@ -1286,7 +1360,10 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('focusout', e => { if (pendFondo) setTimeout(() => pedir(true), 50); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.form; if (f === 'otro') A['ok-otro'](); else if (f) guardar(f); });
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (document.querySelector('.pop-ovl')) return cerrarPop(); cerrarModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (document.querySelector('.pop-ovl')) return cerrarPop(); return cerrarModal(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.id === 'sync') { e.preventDefault(); mSync(); }
+});
 initDrag((src, dst) => {
   const [k, id] = src.split(':'), d = dst.split(':');
   if (k === 'ev' && ed()) { const e = get('eventos', id); if (!e) return; if (d[0] === 'dia' && e.fecha !== d[1]) { put('eventos', { ...e, fecha: d[1] }); toast(`Movido al ${L.fechaCorta(d[1])}`, 'ok'); } else if (d[0] === 'sec') { const act = L.seccionDe(e), sec = L.barraDe(act) === d[2] ? act : d[2] === 'FUNCIONARIOS' ? 'UTP' : d[2]; if (e.fecha !== d[1] || sec !== act) { put('eventos', { ...e, fecha: d[1], seccion: sec, especial: '', area: '' }); toast(`Movido a ${L.DIAS[L.dow(d[1])].toLowerCase()} · ${L.SECCIONES[sec].toLowerCase()}`, 'ok'); } } }
@@ -1305,7 +1382,7 @@ function moverEsp(id, destino, paso) {
 function inicioDoc() { try { return localStorage.getItem('sigutp:inicio-doc') === '1'; } catch { return false; } }
 function ruta() { let h = location.hash.slice(1); if (h === 'espacios') { h = 'horarios'; ui.hSec = 'esp'; } ui.view = S.esDocente() ? (DOC_RUTAS.includes(h) ? h : 'mi-dia') : (VISTAS.some(v => v[0] === h) || DOC_RUTAS.includes(h) || h === 'config' || h === 'plan' || h === 'revision' ? h : 'hoy'); cerrarModal(); render(); window.scrollTo(0, 0); }
 S.cargarLocal();
-if (S.puedeEditar()) {
+if (S.puedeEditar() && (!S.nube || (S.estado.ultima && !S.pendientes()))) {
   const mig = all('eventos').map(L.migrarEvento).filter(Boolean); if (mig.length) S.bulk('eventos', mig); // nombres de columnas anteriores; secciones antiguas (área, nota especial) → secciones nuevas
   const tal = all('matriz').filter(m => m.categoria === 'TALLER_ACLE' && L.sinTaller(m.titulo) !== m.titulo && /^\s*taller(?:es)?\s/i.test(m.titulo)).map(m => ({ ...m, titulo: L.sinTaller(m.titulo) }));
   if (tal.length && S.esAdmin()) S.bulk('matriz', tal); // los talleres se nombran sin la palabra "Taller"
@@ -1314,6 +1391,7 @@ if (S.puedeEditar()) {
 let migrandoSalas = false, tSalas = 0;
 function migrarSalas() {
   if (migrandoSalas) return;
+  if (S.nube && (!S.estado.ultima || S.pendientes() > 0)) return;
   if (S.puedeEditar()) { const mig = all('eventos').map(L.migrarEvento).filter(Boolean); if (mig.length) { migrandoSalas = true; try { S.bulk('eventos', mig); } finally { migrandoSalas = false; } } } // secciones antiguas que lleguen de la nube
   if (!S.esAdmin()) return;
   const u = L.unificarSalas({ espacios: all('espacios'), bloques: all('bloques'), cursos: all('cursos'), matriz: all('matriz'), eventos: all('eventos') }); if (!u) return;
@@ -1323,6 +1401,15 @@ function migrarSalas() {
 }
 migrarSalas();
 S.onChange(() => { if (!migrandoSalas) { clearTimeout(tSalas); tSalas = setTimeout(migrarSalas, 300); } $('#dl-func').innerHTML = listaFunc(); pedir(true); });
+S.onGuardado(g => {
+  flashGuardadoHasta = Date.now() + 1000;
+  const s = $('#sync');
+  if (s) { s.classList.add('saved-flash'); setTimeout(() => { const x = $('#sync'); if (x) x.classList.remove('saved-flash'); }, 1000); }
+  const t = $('#toast'), tx = t ? t.textContent : '';
+  if (t && t.classList.contains('show') && (t.classList.contains('act') || /importada|cargada|unificadas/i.test(tx))) return;
+  toast(g.count === 1 ? '✓ Guardado en la Hoja' : `✓ ${g.count} cambios guardados en la Hoja`, 'ok');
+  if ($('#modal-root .sync-m')) mSync();
+});
 window.addEventListener('hashchange', ruta);
 // Enlaces internos (#vista): se navega dentro de esta misma página. Con <base> (app servida por Apps Script) un href="#x"
 // apuntaría a GitHub Pages y sacaría al usuario de la versión conectada a la Hoja.
