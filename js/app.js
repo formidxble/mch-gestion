@@ -140,7 +140,11 @@ const detalleHTML = d => { const it = L.parseDetalle(d); return it.length ? `<di
 const horaEnTitulo = e => !!e.hora && String(e.titulo).replace('.', ':').includes(String(e.hora).slice(0, 5)); // "11:40 Carta de amor": no repetir la hora
 // En la semana la primera línea muestra solo la hora propia del evento (nunca una deducida del detalle: cada curso tiene la suya).
 const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}" ${e.detalle ? `title="${esc(L.parseDetalle(e.detalle).map(i => i.sub !== undefined ? '— ' + i.sub : [i.hora, L.textoItem(i)].filter(Boolean).join(' ')).join('\n').slice(0, 400))}"` : ''}>${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b></div>`
-  : `<div class="ev k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b>${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${!e.detalle && (e.cursos || e.espacio_id) ? `<small>${esc([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · '))}</small>` : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
+  : (() => { const d0 = L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora), h0 = String(e.hora || '').trim();
+    // Sin hora aparte si el detalle ya parte con esa misma hora («19:00 Enseñanza Media»).
+    const hr = h0 && !horaEnTitulo(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? h0.replace('-', '–') : '', extra = !e.detalle ? [e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · ') : '';
+    // Igual que las tarjetas del calendario: título en mayúscula arriba y, debajo, la hora (con curso o lugar) y el detalle.
+    return `<div class="ev grp evs k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${hr || extra ? `<div class="gl">${hr ? `<b>${esc(hr)}</b>` : ''}${extra ? `${hr ? ' ' : ''}<span class="lug">${hr ? `(${esc(extra)})` : esc(extra)}</span>` : ''}</div>` : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`; })();
 // Burbuja que agrupa varias líneas de un mismo tipo en un día (notas, cumpleaños, reforzamiento, talleres, reuniones, externas).
 const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}">${titulo ? `<b class="gt">${titulo}</b>` : ''}${lineas.join('')}</div>` : '';
 const linEv = e => `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${detalleHTML(e.detalle)}</div>`;
@@ -1150,6 +1154,8 @@ document.addEventListener('click', e => {
 }, true);
 $('#dl-func').innerHTML = listaFunc();
 $('#brand').textContent = CFG.COLEGIO || 'Gestión';
+// El nombre visible sale de aquí, así también cambia en la versión servida por Apps Script sin volver a implementarla.
+document.querySelectorAll('.brand b, #login h1').forEach(x => { x.textContent = 'Gestión'; });
 { const g = document.querySelector('.tools a[href="#config"] .ic'); if (g) g.innerHTML = ic('gear'); } // engranaje también en la página servida por Apps Script
 if (!location.hash && inicioDoc() && !S.esDocente()) try { history.replaceState(null, "", "#mi-dia"); } catch { }
 ruta();

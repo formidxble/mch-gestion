@@ -1,5 +1,5 @@
 @font-face { font-family: Outfit; src: url(../vendor/outfit.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
-:root {
+:root { --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Google Sans Text', 'Google Sans', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', system-ui, sans-serif;
   /* Colores institucionales (sitio colegiomarinadechile.cl y escudo): azul marino #204070 y dorado #f0c030 */
   --navy: #204070; --navy-2: #325282; --navy-3: #18325a; --gold: #f0c030; --gold-soft: #fdf3d0; --sky: #c0d0e0;
   --bg: #edf1f7; --card: #fff; --ink: var(--navy); --text: #1b2536; --mut: #5c6a80; --line: #dde3ec; --soft: #f2f5f9;
@@ -8,7 +8,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.4 Outfit, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.4 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 body.arrastrando { user-select: none; cursor: grabbing; }
 h1, h2, h3, h4, p { margin: 0; } h1 { font-size: 34px; font-weight: 500; letter-spacing: -.02em; } h2 { font-size: 22px; font-weight: 500; }
 h3 { font-size: 19px; font-weight: 500; } h4 { font-size: 13px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; } h4 small { font-weight: 400; text-transform: none; letter-spacing: 0; }
@@ -494,3 +494,19 @@ h4.cob-g.g-celeste { color: #0b5d75; }
 /* Barra superior: bloque completo pegado arriba (no pastilla). El fondo se extiende a todo el ancho sin desbordar. */
 .top { border-radius: 0; top: 0; margin: -18px -22px 18px; padding: 10px 22px; box-shadow: 0 0 0 100vmax var(--navy), 0 6px 14px 100vmax rgba(32, 64, 112, .22); clip-path: inset(0 -100vmax -14px); }
 @media (max-width: 760px) { .top { margin: -10px -12px 12px; padding: 8px 12px; top: 0; } }
+
+/* Barra superior delgada con pestañas: la sección activa se «une» al fondo de la página */
+.top { align-items: stretch; min-height: 54px; padding: 6px 22px 0; box-shadow: 0 0 0 100vmax var(--navy); clip-path: inset(0 -100vmax); }
+.top .brand, .top .tools { align-self: center; margin-bottom: 6px; }
+.top .brand { padding: 3px 14px 3px 4px; gap: 8px; } .top .brand img { height: 32px; } .top .brand b { font-size: 17px; }
+.top .nav { align-self: flex-end; gap: 2px; }
+.top .nav .pill { border: 0; border-radius: 12px 12px 0 0; padding: 11px 20px 12px; min-height: 0; background: transparent; color: var(--sky); font-weight: 500; position: relative; }
+.top .nav .pill:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.top .nav .pill.on { background: var(--bg); color: var(--navy); font-weight: 650; }
+.top .nav .pill.on::before, .top .nav .pill.on::after { content: ''; position: absolute; bottom: 0; width: 12px; height: 12px; pointer-events: none; }
+.top .nav .pill.on::before { left: -12px; background: radial-gradient(circle at 0 0, transparent 12px, var(--bg) 12.5px); }
+.top .nav .pill.on::after { right: -12px; background: radial-gradient(circle at 100% 0, transparent 12px, var(--bg) 12.5px); }
+.top .ibtn, .top .sync { min-height: 36px; } .top .ibtn { width: 36px; height: 36px; }
+@media (max-width: 760px) { .top { min-height: 0; padding: 6px 12px; } .top .brand, .top .tools { margin-bottom: 0; } .top .brand img { height: 28px; } }
+/* Semana: todas las tarjetas igual que las del calendario — título en mayúscula arriba, debajo la hora/lugar y el detalle */
+.ev.evs .gl { cursor: inherit; }
