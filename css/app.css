@@ -510,16 +510,20 @@ h4.cob-g.g-celeste { color: #0b5d75; }
 /* Semana: todas las tarjetas igual que las del calendario — título en mayúscula arriba, debajo la hora/lugar y el detalle */
 .ev.evs .gl { cursor: inherit; }
 
-/* Ventana "Horarios del día" sobre el editor de actividades */
+/* Ventana "Horarios de los cursos" sobre el editor de actividades */
 .lnk-hor { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; border: 0; background: none; color: var(--navy); font: 600 12.5px var(--font); cursor: pointer; padding: 2px 0; }
 .lnk-hor svg { width: 14px; height: 14px; } .lnk-hor:hover { text-decoration: underline; }
 .pop-ovl { position: fixed; inset: 0; z-index: 70; background: rgba(22, 24, 29, .35); display: grid; place-items: center; padding: 16px; }
-.pop { background: var(--card, #fff); border-radius: 18px; width: min(640px, 100%); max-height: 86dvh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
-.pop .mbody { padding: 4px 18px 18px; } .pop h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.ph-g { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0 22px; }
-.ph-t { width: 100%; border-collapse: collapse; font-size: 13px; } .ph-t td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); }
-.ph-l { margin: 0; padding: 0; list-style: none; font-size: 13px; } .ph-l li { padding: 3px 0; border-bottom: 1px solid var(--line); }
-.ph-tim { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.ph-tim h5 { margin: 0 0 4px; font-size: 12px; } .ph-tim > div > div { padding: 1px 0; }
-.ph-c { display: inline-block; min-width: 26px; font-weight: 700; color: var(--navy); } .ph-rec { color: var(--muted); font-style: italic; font-size: 11.5px; }
-@media (max-width: 640px) { .ph-g { grid-template-columns: 1fr; } .pop-ovl { padding: 10px; } }
+.pop { background: var(--card, #fff); border-radius: 18px; width: min(1180px, 100%); max-height: 88dvh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.pop .mbody { padding: 4px 18px 18px; }
+.ph-seg { margin-bottom: 10px; flex-wrap: wrap; } .ph-seg button { flex: 1; border: 0; background: none; padding: 7px 8px; border-radius: 10px; font: 500 13px var(--font); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.ph-seg button.on { background: var(--ink); color: #fff; }
+.ph-wrap { overflow-x: auto; }
+.ph-hor { border-collapse: collapse; font-size: 12px; width: 100%; }
+.ph-hor th, .ph-hor td { border: 1px solid var(--line); padding: 4px 6px; vertical-align: top; text-align: left; min-width: 74px; }
+.ph-hor thead th { background: var(--soft); text-align: center; font-weight: 700; position: sticky; top: 0; }
+.ph-hor tbody th { min-width: 0; white-space: nowrap; background: var(--soft); position: sticky; left: 0; font-variant-numeric: tabular-nums; }
+.ph-hor tbody th b { color: var(--navy); margin-right: 4px; } .ph-hor small { display: block; color: var(--muted); font-size: 10.5px; }
+.ph-hor td b { font-weight: 600; } .ph-hor tr.cruza th, .ph-hor tr.cruza td { background: #fff6d6; } .ph-hor tr.cruza th { background: #ffe9a3; }
+.ph-hor td.ph-su { color: var(--muted); font-style: italic; background: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.035) 6px 12px); }
+@media (max-width: 640px) { .pop-ovl { padding: 8px; } .pop .mbody { padding: 4px 10px 12px; } }

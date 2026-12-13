@@ -809,7 +809,7 @@ function mEvento(id, pre) {
     ${editorDet(e.detalle, e.seccion)}
     <div id="colis"></div></form>`,
     ed() ? pie(!!id, 'ev', id ? `<button class="btn" data-a="duplicar">Duplicar +7 días</button>` : '') : '', 'wide');
-  { const fh = $('[data-form=ev] #f_hora'); if (fh) fh.closest('.fld').insertAdjacentHTML('beforeend', `<button type="button" class="lnk-hor" data-a="ver-horarios" title="Ver los horarios del colegio ese día">${ic('cal')} Horarios del día</button>`); }
+  { const fh = $('[data-form=ev] #f_hora'); if (fh) fh.closest('.fld').insertAdjacentHTML('beforeend', `<button type="button" class="lnk-hor" data-a="ver-horarios" title="Ver el horario de cada curso ese día">${ic('cal')} Horarios de los cursos</button>`); }
   avisoColision();
 }
 /** «Cosas por resolver» del evento que se edita: lugares ocupados (otra actividad, clase, actividad fija o reserva) y cursos con evaluación ese día. */
@@ -916,18 +916,34 @@ function guardar(f) {
   }
   cerrarModal(); toast('Guardado', 'ok');
 }
-/** Ventana sobre el editor (sin cerrarlo) con los horarios del colegio ese día: clases por ciclo, cursos sin clases, timbre y lo ya programado. */
-function popHorarios(fecha) {
-  cerrarPop(); if (!fecha) return toast('Elige primero la fecha', 'err');
-  const R = L.resumenHorarioDia(fecha), hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const ciclos = R.porCiclo.length ? `<table class="ph-t">${R.porCiclo.map(x => `<tr><td>${esc(x.ciclo)}</td><td><b>${hm(x.ini)}–${hm(x.fin)}</b></td><td class="muted">${x.cursos} curso${x.cursos === 1 ? '' : 's'}</td></tr>`).join('')}</table>` : `<p class="muted sm">${R.sin ? 'No hay clases.' : 'Sin horario de cursos cargado para este día.'}</p>`;
-  const sinC = R.sinClases.length ? `<h4>Cursos sin clases</h4><ul class="ph-l">${R.sinClases.map(x => `<li><b>${esc(x.cursos.join(', '))}</b>${x.jornada !== 'AMBAS' ? ` · ${x.jornada === 'MANANA' ? 'mañana' : x.jornada === 'TARDE' ? 'tarde' : esc(x.jornada)}` : ''}${x.motivo ? ` <span class="muted">${esc(x.motivo)}</span>` : ''}</li>`).join('')}</ul>` : '';
-  const timbre = `<div class="ph-tim">${R.timbre.map(t => `<div><h5>${t.j === 'M' ? 'Mañana' : 'Tarde'}</h5>${t.items.map(b => b.recreo ? `<div class="ph-rec">${b.i}–${b.f} recreo</div>` : `<div><span class="ph-c">${b.c}</span>${b.i}–${b.f}</div>`).join('')}</div>`).join('')}</div>`;
-  const ag = R.agenda.length ? `<ul class="ph-l">${R.agenda.map(x => `<li><b>${esc(x.hora || '—')}</b> ${esc(x.titulo)}${x.lugar ? ` <span class="muted">(${esc(x.lugar)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted sm">Nada programado.</p>';
-  document.body.insertAdjacentHTML('beforeend', `<div class="pop-ovl" data-a="cerrar-pop"><div class="pop" role="dialog" aria-modal="true" aria-label="Horarios del día">
-    <div class="mhead"><h2>Horarios · ${esc(L.DIAS[L.dow(fecha)] || '')} ${L.fechaCorta(fecha)}</h2><button class="ibtn" data-a="cerrar-pop" aria-label="Cerrar">${ic('x')}</button></div>
-    <div class="mbody">${R.sin ? `<div class="alert pink">${ic('alert')}<div><b>Sin clases:</b> ${esc(R.sin)}</div></div>` : ''}
-      <div class="ph-g"><div><h4>Clases por ciclo</h4>${ciclos}${sinC}<h4>Ya programado ese día</h4>${ag}</div><div><h4>Timbre</h4>${timbre}</div></div></div></div></div>`);
+/** Ventana sobre el editor (sin cerrarlo) con el horario de cada curso el día de la actividad: una tabla por ciclo,
+ *  bloques en filas y cursos en columnas; se marcan los bloques que cruzan la hora de la actividad y los cursos sin clases. */
+function popHorarios(fecha, ciclo) {
+  if (!fecha) return toast('Elige primero la fecha', 'err');
+  const d = L.dow(fecha), sin = L.diaSinClases(fecha), hora = String(($('[data-form=ev] [name=hora]') || {}).value || ''), hh = hora.match(/\d{1,2}:\d{2}/g) || [];
+  const evA = hh[0] ? L.tmin(hh[0]) : null, evB = hh[1] ? L.tmin(hh[1]) : evA != null ? evA + 1 : null;
+  const cursos = cursosOrd(), ciclos = L.CICLOS.filter(c => cursos.some(x => x.ciclo === c));
+  ciclo = ciclos.includes(ciclo) ? ciclo : ciclos.includes(ui.phCiclo) ? ui.phCiclo : ciclos[0]; ui.phCiclo = ciclo;
+  const cs = cursos.filter(c => c.ciclo === ciclo), bs = sin ? [] : all('bloques').filter(b => +b.dia === d && b.tipo === 'CLASE' && cs.some(c => c.id === b.curso_id));
+  const cubre = (b, B) => Math.min(L.tmin(b.fin), B.b) - Math.max(L.tmin(b.ini), B.a) >= 25;
+  const filas = L.BLOQUES.filter(B => bs.some(b => cubre(b, B)));
+  const celda = (c, B) => {
+    const su = L.cursoSinClases(c.id, fecha, B.i, B.f); if (su) return `<td class="ph-su" title="${esc(su.motivo || 'Sin clases')}">sin clases</td>`;
+    const x = bs.filter(b => b.curso_id === c.id && cubre(b, B)); if (!x.length) return '<td></td>';
+    if (x.some(L.esMarcaElectivo)) return '<td><b>Electivos</b></td>';
+    const mats = [...new Set(x.map(b => materia(b)))], docs = [...new Set(x.filter(b => b.func_id).map(b => L.nombreCorto(fn(b.func_id))).filter(Boolean))];
+    return `<td><b>${esc(mats.join(' / '))}</b>${docs.length ? `<small>${esc(docs.join(', '))}</small>` : ''}</td>`;
+  };
+  const cruza = B => evA != null && B.a < evB && B.b > evA;
+  const tabla = filas.length ? `<div class="ph-wrap"><table class="ph-hor"><thead><tr><th></th>${cs.map(c => `<th>${esc(cursoCorto(c.id))}</th>`).join('')}</tr></thead><tbody>${filas.map(B => `<tr class="${cruza(B) ? 'cruza' : ''}"><th><b>${B.c}</b><small>${B.i}–${B.f}</small></th>${cs.map(c => celda(c, B)).join('')}</tr>`).join('')}</tbody></table></div>`
+    : `<p class="muted sm">${sin ? 'No hay clases este día.' : 'Este ciclo no tiene clases cargadas este día.'}</p>`;
+  const html = `<div class="mhead"><h2>Horarios de los cursos · ${esc(L.DIAS[d] || '')} ${L.fechaCorta(fecha)}</h2><button class="ibtn" data-a="cerrar-pop" aria-label="Cerrar">${ic('x')}</button></div>
+    <div class="mbody">${sin ? `<div class="alert pink">${ic('alert')}<div><b>Sin clases:</b> ${esc(sin)}</div></div>` : ''}
+      <div class="seg ph-seg">${ciclos.map(c => `<button type="button" class="${c === ciclo ? 'on' : ''}" data-a="ph-ciclo" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      ${evA != null && filas.some(cruza) ? `<p class="muted sm">Resaltados los bloques que cruzan la actividad (${esc(hora)}).</p>` : ''}${tabla}</div>`;
+  const pop = $('.pop-ovl .pop'); if (pop) { pop.innerHTML = html; return; }
+  document.body.insertAdjacentHTML('beforeend', `<div class="pop-ovl" data-a="cerrar-pop"><div class="pop" role="dialog" aria-modal="true" aria-label="Horarios de los cursos">${html}</div></div>`);
+  $('.pop-ovl .pop').dataset.f = fecha;
 }
 const cerrarPop = () => document.querySelectorAll('.pop-ovl').forEach(x => x.remove());
 /** Eliminar una actividad fija: desde una fecha en adelante (las semanas anteriores la conservan) o todas sus semanas. */
@@ -1032,7 +1048,7 @@ const A = {
   'edit-cum': el => mCumple(el.dataset.id, el.dataset.f),
   pdf: () => { toast('Generando PDF…'); import('./pdf.js').then(m => m.pdfSemana(lunes())).then(n => toast('PDF descargado: ' + n, 'ok')).catch(e => toast(e.message || 'No se pudo generar el PDF', 'err')); },
   cerrar: cerrarModal, 'cerrar-ovl': (el, e) => { if (e.target === el) cerrarModal(); },
-  'ver-horarios': () => popHorarios(($('[data-form=ev] [name=fecha]') || {}).value || ui.fecha), 'cerrar-pop': (el, e) => { if (el.classList.contains('ibtn') || e.target === el) cerrarPop(); },
+  'ver-horarios': () => { cerrarPop(); popHorarios(($('[data-form=ev] [name=fecha]') || {}).value || ui.fecha); }, 'ph-ciclo': el => popHorarios($('.pop-ovl .pop').dataset.f, el.dataset.v), 'cerrar-pop': (el, e) => { if (el.classList.contains('ibtn') || e.target === el) cerrarPop(); },
   fecha: el => { ui.fecha = L.addDias(ui.fecha, +el.dataset.n); if (Math.abs(+el.dataset.n) === 1) { const s = Math.sign(+el.dataset.n); while (L.dow(ui.fecha) > 5) ui.fecha = L.addDias(ui.fecha, s); } ui.sabDia = 0; },
   'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { cerrarModal(); ui.fecha = el.dataset.f; location.hash = '#hoy'; },
   'ir-aus': () => { if (irAus) { ui.fecha = L.proximoHabil(irAus); location.hash = '#hoy'; } },
