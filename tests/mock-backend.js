@@ -6,13 +6,13 @@ const sheets = {}, props = {}, cache = {}, respaldos = [], archivos = []; let us
 function Sheet(name) { this.name = name; this.d = []; }
 Sheet.prototype = {
   getName() { return this.name; }, getLastRow() { return this.d.length; }, getLastColumn() { return this.d[0] ? this.d[0].length : 0; }, getMaxRows() { return Math.max(this.d.length, 1000); }, getMaxColumns() { return 26; },
-  setFrozenRows() { }, insertRowsAfter() { }, insertColumnsAfter() { }, appendRow(r) { this.d.push(r.map(String)); }, deleteRow(n) { this.d.splice(n - 1, 1); },
+  setFrozenRows() { }, insertRowsAfter() { }, insertColumnsAfter() { }, appendRow(r) { this.d.push(r.map(String)); }, deleteRow(n) { this.d.splice(n - 1, 1); }, clearContents() { this.d = []; },
   getDataRange() { return this.getRange(1, 1, this.d.length, this.getLastColumn()); },
   getRange(r, c, nr, nc) { const s = this; return { setFontWeight() { return this; }, setNumberFormat() { return this; },
     setValues(v) { actualizado = Date.now(); for (let i = 0; i < v.length; i++) { s.d[r - 1 + i] = s.d[r - 1 + i] || []; for (let j = 0; j < v[i].length; j++) { let x = String(v[i][j]); if (/^[=+]/.test(x)) throw new Error('FORMULA SIN SANEAR: ' + x); s.d[r - 1 + i][c - 1 + j] = x.replace(/^'/, ''); } } return this; }, // Sheets oculta el apóstrofo inicial
     getDisplayValues() { const o = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push((s.d[r - 1 + i] || [])[c - 1 + j] || ''); o.push(row); } return o; }, getSheet() { return s; }, getRow() { return r; }, getNumRows() { return nr; } }; }
 };
-const ss = { getId: () => 'hoja-prueba', getName: () => 'Hoja de prueba', getSheetByName: n => sheets[n] || null, insertSheet: n => sheets[n] = new Sheet(n) };
+const ss = { getId: () => 'hoja-prueba', getName: () => 'Hoja de prueba', getSheetByName: n => sheets[n] || null, getSheets: () => Object.values(sheets), insertSheet: n => sheets[n] = new Sheet(n), deleteSheet: sh => { delete sheets[sh.getName()]; } };
 const sandbox = { console, JSON, Date, Math, String, Number, Object, Array, encodeURIComponent,
   SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() { } }, HtmlService: {}, DriveApp: { getFileById: () => ({ getLastUpdated: () => new Date(actualizado), getParents: () => ({ hasNext: () => false }), makeCopy: (n) => { respaldos.push({ n, c: Date.now() }); } }),
     Access: { DOMAIN_WITH_LINK: 'd', ANYONE_WITH_LINK: 'a' }, Permission: { VIEW: 'v' },

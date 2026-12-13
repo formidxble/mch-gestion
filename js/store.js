@@ -1,6 +1,6 @@
 // Almacén de datos: persistencia local inmediata (RF-5.3) + sincronización por filas con Google Sheets.
 const CFG = window.SIG_CONFIG || {};
-export const TABLES = ['semanas', 'eventos', 'ausencias', 'funcionarios', 'cursos', 'espacios', 'bloques', 'matriz', 'cumpleanos', 'proyectos', 'tareas', 'reservas', 'suspensiones', 'solicitudes'];
+export const TABLES = ['semanas', 'eventos', 'ausencias', 'funcionarios', 'cursos', 'espacios', 'bloques', 'matriz', 'proyectos', 'tareas', 'reservas', 'suspensiones', 'solicitudes'];
 // Dos formas de conectarse a la Hoja de Google:
 //  · App servida por el propio Apps Script (google.script.run): Google identifica la cuenta del colegio; no requiere Google Cloud.
 //  · App en GitHub Pages + API_URL y GOOGLE_CLIENT_ID (requiere un ID de cliente OAuth en Google Cloud).
@@ -20,6 +20,7 @@ const ls = {
 
 export function cargarLocal() {
   for (const t of TABLES) { db[t] = ls.get('t:' + t, []); idx[t] = null; }
+  db.cumpleanos = ls.get('t:cumpleanos', []); idx.cumpleanos = null; // compatibilidad temporal antes de migrar 09_Cumpleanos → 04_Funcionarios
   outbox = ls.get('outbox', []); rev = ls.get('rev', 0);
   // Primera conexión a la nube: manda la Hoja de Google. Lo acumulado en modo local no se sube (podría pisar datos más nuevos).
   if (nube && !ls.get('nube-ok', false)) { outbox = []; rev = 0; ls.set('outbox', []); ls.set('rev', 0); ls.set('nube-ok', true); }
@@ -123,6 +124,14 @@ export async function sincronizar() {
         if (!ch || !ch.length) continue;
         for (const r of ch) { if (pend.has(t + '|' + r.id)) continue; if (r._del) delLocal(t, r.id); else { delete r._del; setLocal(t, r); } }
         persist(t);
+      }
+      if (j.changes.cumpleanos) {
+        const ch = j.changes.cumpleanos;
+        if (completo) { db.cumpleanos = db.cumpleanos.filter(r => pend.has('cumpleanos|' + r.id)); idx.cumpleanos = null; }
+        for (const r of ch) { if (pend.has('cumpleanos|' + r.id)) continue; if (r._del) delLocal('cumpleanos', r.id); else { delete r._del; setLocal('cumpleanos', r); } }
+        persist('cumpleanos');
+      } else if (completo && db.cumpleanos.length) {
+        db.cumpleanos = []; idx.cumpleanos = null; try { localStorage.removeItem(K + 't:cumpleanos'); } catch { }
       }
       rev = j.rev; ls.set('rev', rev); if (completo) ls.set('completa', Date.now()); estado.rol = j.role; ls.set('rol', j.role); estado.email = j.email || estado.email; if (j.yo !== undefined) { estado.yo = j.yo || ''; ls.set('yo', estado.yo); } if (j.respaldo) estado.respaldo = j.respaldo;
       // la Hoja se editó fuera de la app (a mano o con otra herramienta): se descarga todo de nuevo

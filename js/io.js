@@ -1,6 +1,6 @@
 // Importación / exportación .XLSX (RF-5.1). SheetJS se carga solo cuando se necesita.
 import { all, bulk, uid, del } from './store.js';
-import { unificarSalas, BLOQUES, hhmm, tmin, tituloCaso, norm, MESES, DIAS, pd, iso, addDias, dow, lunesDe, jornadaDe, generarSemanas, semanas, seccionDe, enMensual, mismoTitulo, fusionar, migrarEvento, sinTaller, esEspecial, nombreEspacio, EDIFICIOS } from './logic.js';
+import { unificarSalas, BLOQUES, hhmm, tmin, tituloCaso, norm, MESES, DIAS, pd, iso, addDias, dow, lunesDe, jornadaDe, generarSemanas, semanas, seccionDe, enMensual, mismoTitulo, fusionar, migrarEvento, sinTaller, esEspecial, nombreEspacio, EDIFICIOS, nombreCompleto, splitNombre, normCiclo, ciclosLista, estamentos, fmtCumple, parseCumple, idPersona, esIdF } from './logic.js';
 
 let cargando;
 export function sheetjs() {
@@ -34,26 +34,35 @@ export async function importarArchivo(file) {
   throw new Error('No reconozco el formato. Se esperaba la BD de horarios, las reservas de la app anterior, el Calendario Anual (hojas por mes), el Calendario Semanal (hojas 01, 02…) la base unificada de Gestión o el listado de docentes/asistentes (.csv).');
 }
 // ---- Cumpleaños desde los listados de docentes / asistentes (CSV del Mineduc, separado por ";") ----
-// Minimización de datos: del listado solo se guarda el nombre, el día y el mes. El RUN y el año de nacimiento se descartan.
+// Minimización de datos: del listado solo se guarda MM-DD directamente en 04_Funcionarios.cumpleanos. El RUN y el año de nacimiento se descartan.
 async function importarCumpleanos(file) {
   const buf = await file.arrayBuffer(); let txt;
   try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { txt = new TextDecoder('windows-1252').decode(buf); }
-  const filas = txt.split(/\r?\n/).filter(l => l.trim()), cab = (filas.shift() || '').split(';').map(x => x.trim().toUpperCase());
+  const filasCsv = txt.split(/\r?\n/).filter(l => l.trim()), cab = (filasCsv.shift() || '').split(';').map(x => x.trim().toUpperCase());
   const col = re => cab.findIndex(h => re.test(h)), iN = col(/_NOMBRE$/), iP = col(/_PATERNO$/), iM = col(/_MATERNO$/), iF = col(/(FEC_NAC|FECHA_NACIMIENTO)$/);
   if (iN < 0 || iP < 0 || iF < 0) throw new Error('El CSV no parece un listado de docentes o asistentes (faltan columnas de nombre o fecha de nacimiento).');
-  const existentes = new Map(all('cumpleanos').map(c => [norm(c.nombre), c])), nuevos = new Map(); let leidos = 0, sinFecha = 0;
-  for (const l of filas) {
+  const fs = all('funcionarios'), porComp = new Map(), porCorto = new Map();
+  for (const f of fs) {
+    const nc = norm(nombreCompleto(f)); if (nc) porComp.set(nc, f);
+    if (f.nombre) porComp.set(norm(f.nombre), f);
+    const tokN = norm(f.nombres || '').split(' ')[0], tokA = norm(f.apellidos || '').split(' ')[0];
+    if (tokN && tokA) { const ck = tokN + ' ' + tokA; porCorto.set(ck, porCorto.has(ck) ? null : f); }
+  }
+  const updates = new Map(); let leidos = 0, sinFecha = 0, sinFicha = 0;
+  for (const l of filasCsv) {
     const c = l.split(';'), m = /^(\d{1,2})[/-](\d{1,2})[/-]\d{2,4}$/.exec((c[iF] || '').trim()); leidos++;
     if (!m) { sinFecha++; continue; }
-    const nombre = tituloCaso([(c[iN] || '').trim().split(/\s+/)[0], c[iP], iM >= 0 ? c[iM] : ''].map(x => (x || '').trim()).filter(Boolean).join(' '));
-    const dia = +m[1], mes = +m[2]; if (!nombre || !(dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12)) { sinFecha++; continue; }
-    const prev = existentes.get(norm(nombre)) || nuevos.get(norm(nombre));
-    nuevos.set(norm(nombre), { id: prev ? prev.id : uid('CU'), nombre, dia, mes });
+    const md = fmtCumple(+m[2], +m[1]); if (!md) { sinFecha++; continue; }
+    const full = norm([(c[iN] || ''), c[iP], iM >= 0 ? c[iM] : ''].map(x => (x || '').trim()).filter(Boolean).join(' '));
+    const n1a1 = norm([(c[iN] || '').trim().split(/\s+/)[0], (c[iP] || '').trim()].filter(Boolean).join(' '));
+    const fu = porComp.get(full) || porComp.get(norm([(c[iN] || '').trim().split(/\s+/)[0], c[iP], iM >= 0 ? c[iM] : ''].filter(Boolean).join(' '))) || porCorto.get(n1a1);
+    if (!fu) { sinFicha++; continue; }
+    if (fu.cumpleanos !== md) updates.set(fu.id, { ...fu, cumpleanos: md });
   }
-  const filasOk = [...nuevos.values()], antes = filasOk.filter(c => existentes.has(norm(c.nombre))).length;
-  if (!filasOk.length) throw new Error('No se encontraron fechas de nacimiento válidas en el archivo.');
-  bulk('cumpleanos', filasOk);
-  return `Cumpleaños cargados: ${filasOk.length - antes} nuevos y ${antes} actualizados (de ${leidos} filas${sinFecha ? `, ${sinFecha} sin fecha válida` : ''}). Solo se guardó nombre, día y mes.`;
+  const lista = [...updates.values()];
+  if (!lista.length && !sinFicha) throw new Error('No se encontraron fechas de nacimiento válidas en el archivo.');
+  if (lista.length) bulk('funcionarios', lista);
+  return `Cumpleaños actualizados en Funcionarios: ${lista.length} fichas (de ${leidos} filas${sinFecha ? `, ${sinFecha} sin fecha válida` : ''}${sinFicha ? `, ${sinFicha} no coinciden con la nómina` : ''}).`;
 }
 // "NOV", "SEPT", "MARZO" o "NOVIEMBRE 2026" -> índice de mes
 function mesDe(nombre) { const n = norm(nombre).replace(/[^a-z]/g, ''); return n.length < 3 ? -1 : MESES.findIndex(m => { const k = norm(m); return k.startsWith(n) || n.startsWith(k); }); }
@@ -64,18 +73,25 @@ const util = t => /[a-z0-9áéíóúñ]/i.test(t);
 // ---- Base de horarios (BD_AppSheet_Horarios) ----
 function importarBD(X, wb) {
   // Minimización de datos: el RUT y los enlaces a Drive del archivo de origen NO se importan.
-  const func = filas(X, wb, '01_Funcionarios').filter(r => v(r.ID_Funcionario)).map(r => ({
-    id: v(r.ID_Funcionario), nombre: tituloCaso(v(r.Funcionario)), estamento: /docente/i.test(r.Estamento_Rol) ? 'Docente' : 'Asistente',
-    cargo: v(r.Estamento_Rol), departamento: tituloCaso(v(r.Departamento)), jefatura: /sin jefatura/i.test(r.Jefatura) ? '' : v(r.Jefatura),
-    horas_contrato: v(r.Horas_Contrato_Total), horas_lectivas: v(r.Horas_Clases_Cron), horas_no_lectivas: v(r.Horas_Preparacion), email: ''
-  }));
+  const func = filas(X, wb, '01_Funcionarios').filter(r => v(r.ID_Funcionario)).map(r => {
+    const est = /docente/i.test(r.Estamento_Rol) ? 'Docente' : 'Asistente', sp = splitNombre(tituloCaso(v(r.Funcionario)), est);
+    return {
+      id: v(r.ID_Funcionario), nombres: sp.nombres, apellidos: sp.apellidos, estamento: est,
+      cargo: v(r.Estamento_Rol), departamento: tituloCaso(v(r.Departamento)),
+      horas_contrato: v(r.Horas_Contrato_Total), horas_lectivas: v(r.Horas_Clases_Cron), horas_no_lectivas: v(r.Horas_Preparacion), cumpleanos: '', email: ''
+    };
+  });
+  const nomToId = new Map();
+  for (const f of func) nomToId.set(norm(nombreCompleto(f)), f.id);
+  for (const r of filas(X, wb, '01_Funcionarios')) if (v(r.ID_Funcionario) && v(r.Funcionario)) nomToId.set(norm(r.Funcionario), v(r.ID_Funcionario));
   const cursos = filas(X, wb, '02_Cursos').filter(r => v(r.ID_Curso)).map(r => ({
-    id: v(r.ID_Curso), orden: +r.Orden_Nivel || 0, ciclo: v(r.Ciclo), jornada: /tarde/i.test(r.Jornada) ? 'TARDE' : 'MANANA',
-    sala_id: v(r.ID_Sala_Base), profesor_jefe: v(r.Profesor_Jefe), equipo_pie: v(r.Equipo_PIE_Asignado)
+    id: v(r.ID_Curso), orden: +r.Orden_Nivel || 0, ciclo: normCiclo(v(r.Ciclo)) || v(r.Ciclo), jornada: /tarde/i.test(r.Jornada) ? 'TARDE' : 'MANANA',
+    sala_id: v(r.ID_Sala_Base), profesor_jefe_id: nomToId.get(norm(v(r.Profesor_Jefe))) || '', profesor_pie_id: '',
+    equipo_pie_ids: v(r.Equipo_PIE_Asignado).split(',').map(x => nomToId.get(norm(x)) || '').filter(Boolean).join(',')
   }));
   const esp = new Map();
-  for (const r of filas(X, wb, '03_Salas')) if (v(r.ID_Sala)) esp.set(v(r.ID_Sala), { id: v(r.ID_Sala), nombre: v(r.Nombre_Sala), edificio: edificioDe(r.Nombre_Sala, r.Sede_Sector, r.Tipo_Espacio), tipo: v(r.Tipo_Espacio), capacidad: '', encargado: '' });
-  const ensure = (id, nombre) => { if (id && !esp.has(id)) esp.set(id, { id, nombre: v(nombre) || id, edificio: edificioDe(nombre, '', ''), tipo: 'Dependencia', capacidad: '', encargado: '' }); };
+  for (const r of filas(X, wb, '03_Salas')) if (v(r.ID_Sala)) esp.set(v(r.ID_Sala), { id: v(r.ID_Sala), nombre: v(r.Nombre_Sala), edificio: edificioDe(r.Nombre_Sala, r.Sede_Sector, r.Tipo_Espacio), tipo: v(r.Tipo_Espacio), capacidad: '', encargado_id: '' });
+  const ensure = (id, nombre) => { if (id && !esp.has(id)) esp.set(id, { id, nombre: v(nombre) || id, edificio: edificioDe(nombre, '', ''), tipo: 'Dependencia', capacidad: '', encargado_id: '' }); };
   const bloques = [], vistos = new Set(); let omit = 0;
   for (const r of filas(X, wb, '04_Bloques_Horario')) {
     let ini = hhmm(r.Hora_Inicio), fin = hhmm(r.Hora_Fin); const id = v(r.ID_Bloque), lab = v(r.Bloque), num = /^(\d+)°$/.exec(lab);
@@ -105,8 +121,9 @@ function importarBD(X, wb) {
   }
   const matriz = filas(X, wb, '05_Actividades_Recurrentes').filter(r => v(r.ID_Actividad_Semanal)).map(r => {
     ensure(v(r.ID_Sala), r.Sala_Dependencia);
+    const pids = v(r.Participantes_Convocados).split(/[,;]/).map(x => nomToId.get(norm(x)) || '').filter(Boolean).join(',');
     return { id: v(r.ID_Actividad_Semanal), categoria: /acle/i.test(r.Categoria_Actividad) ? 'TALLER_ACLE' : /reforz/i.test(r.Nombre_Actividad) && !/acle/i.test(r.Categoria_Actividad) ? 'REFORZAMIENTO' : 'REUNION_FIJA',
-      dia: +r.Orden_Dia, ini: hhmm(r.Hora_Inicio), fin: hhmm(r.Hora_Fin), titulo: /acle/i.test(r.Categoria_Actividad) ? sinTaller(v(r.Nombre_Actividad)) : v(r.Nombre_Actividad), grupo: v(r.Ciclo_o_Departamento), sala_id: v(r.ID_Sala), participantes: v(r.Participantes_Convocados).slice(0, 500) };
+      dia: +r.Orden_Dia, ini: hhmm(r.Hora_Inicio), fin: hhmm(r.Hora_Fin), titulo: /acle/i.test(r.Categoria_Actividad) ? sinTaller(v(r.Nombre_Actividad)) : v(r.Nombre_Actividad), grupo: v(r.Ciclo_o_Departamento), sala_id: v(r.ID_Sala), participantes_ids: pids };
   });
   { // una sala física por número: "Sala 8 (Mañana)" y "Sala 8 (Tarde)" pasan a ser "Sala 8"
     const u = unificarSalas({ espacios: [...esp.values()], bloques, cursos, matriz });
@@ -227,7 +244,7 @@ function importarSemanal(X, wb) {
   let msg = `Calendario semanal importado: ${nuevos.length} actividades nuevas desde ${hojas} semanas.`;
   if (nuevos.length) bulk('eventos', nuevos);
   if (fijos.length >= 5) { // la matriz de talleres y reforzamientos se toma de la semana más reciente
-    const vistos = new Set(), filas = fijos.filter(f => { const k = [f.categoria, f.dia, f.ini, norm(f.titulo)].join('|'); return vistos.has(k) ? false : vistos.add(k); }).map((f, i) => ({ id: `SEM-${f.categoria === 'TALLER_ACLE' ? 'T' : 'R'}${p2(i + 1)}`, grupo: '', sala_id: '', participantes: '', ...f }));
+    const vistos = new Set(), filas = fijos.filter(f => { const k = [f.categoria, f.dia, f.ini, norm(f.titulo)].join('|'); return vistos.has(k) ? false : vistos.add(k); }).map((f, i) => ({ id: `SEM-${f.categoria === 'TALLER_ACLE' ? 'T' : 'R'}${p2(i + 1)}`, grupo: '', sala_id: '', participantes_ids: '', ...f }));
     bulk('matriz', all('matriz').filter(m => m.categoria !== 'TALLER_ACLE' && m.categoria !== 'REFORZAMIENTO').concat(filas), true);
     msg += ` Matriz permanente actualizada desde la semana ${ultima}: ${filas.filter(f => f.categoria === 'TALLER_ACLE').length} talleres y ${filas.filter(f => f.categoria === 'REFORZAMIENTO').length} reforzamientos.`;
   }
@@ -241,14 +258,13 @@ const ESQUEMA = {
   semanas: ['01_Semanas_Clases', ['id', 'inicio', 'fin', 'tipo', 'semestre', 'etiqueta']],
   eventos: ['02_Eventos_Calendario', ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'detalle', 'cursos', 'espacio_id', 'origen', 'web']],
   ausencias: ['03_Ausencias_Reemplazos', ['id', 'fecha', 'hasta', 'func_id', 'nombre', 'tipo', 'jornada', 'nota', 'cobertura']],
-  funcionarios: ['04_Funcionarios', ['id', 'nombre', 'estamento', 'departamento', 'cargo', 'jefatura', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'email', 'cubre_ciclos', 'ciclo']],
-  espacios: ['05_Espacios_Edificios', ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado', 'reservable', 'orden', 'ubicacion']],
-  cursos: ['06_Cursos', ['id', 'orden', 'ciclo', 'jornada', 'sala_id', 'profesor_jefe', 'equipo_pie', 'profesor_jefe_id', 'equipo_pie_ids']],
-  matriz: ['07_Matriz_Fija_Semanal', ['id', 'categoria', 'dia', 'ini', 'fin', 'titulo', 'grupo', 'sala_id', 'participantes', 'participantes_ids', 'desde', 'hasta', 'sin']],
+  funcionarios: ['04_Funcionarios', ['id', 'nombres', 'apellidos', 'estamento', 'departamento', 'cargo', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'cumpleanos', 'email', 'cubre_ciclos', 'ciclo']],
+  espacios: ['05_Espacios_Edificios', ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado_id', 'reservable', 'orden', 'ubicacion']],
+  cursos: ['06_Cursos', ['id', 'orden', 'ciclo', 'jornada', 'sala_id', 'profesor_jefe_id', 'profesor_pie_id', 'equipo_pie_ids']],
+  matriz: ['07_Matriz_Fija_Semanal', ['id', 'categoria', 'dia', 'ini', 'fin', 'titulo', 'grupo', 'sala_id', 'participantes_ids', 'desde', 'hasta', 'sin']],
   bloques: ['08_Bloques_Docentes', ['id', 'func_id', 'dia', 'ini', 'fin', 'tipo', 'curso_id', 'detalle', 'sala_id']],
-  cumpleanos: ['09_Cumpleanos', ['id', 'nombre', 'dia', 'mes', 'func_id']],
-  proyectos: ['10_Proyectos', ['id', 'area', 'nombre', 'responsable', 'estado', 'doc_url', 'orden']],
-  tareas: ['11_Tareas', ['id', 'proyecto_id', 'titulo', 'responsable', 'inicio', 'fin', 'hito', 'estado', 'duracion_min', 'agendada', 'evento_id', 'nota']],
+  proyectos: ['10_Proyectos', ['id', 'area', 'nombre', 'responsable_id', 'estado', 'doc_url', 'orden']],
+  tareas: ['11_Tareas', ['id', 'proyecto_id', 'titulo', 'responsable_id', 'inicio', 'fin', 'hito', 'estado', 'duracion_min', 'agendada', 'evento_id', 'nota']],
   reservas: ['12_Reservas', ['id', 'fecha', 'ini', 'fin', 'espacio_id', 'curso_id', 'grupo', 'func_id', 'responsable', 'asignatura', 'actividad', 'recursos', 'lugar_original', 'origen']],
   suspensiones: ['13_Cursos_Sin_Clases', ['id', 'fecha', 'hasta', 'cursos', 'jornada', 'motivo']],
   solicitudes: ['14_Solicitudes', ['id', 'func_id', 'nombre', 'tipo', 'fecha', 'hasta', 'jornada', 'motivo', 'materiales', 'estado', 'respuesta', 'aus_id', 'creado', 'resuelto']],
@@ -261,35 +277,72 @@ const LEEME = [
   ['Para actualizarlo: Ajustes → Descargar base unificada (hazlo como respaldo cada cierto tiempo).'], [''],
   ['HOJAS DE DATOS (se pueden editar en Excel respetando los encabezados):'],
   ['01_Semanas_Clases', 'Semanas lectivas. tipo = LECTIVA o RECESO (los recesos no cuentan en la numeración).'],
-  ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = INFO (información: plazos, feriados, cambios de horario; en rojo bajo la fecha), ESTUDIANTES, UTP, PIE, COLEGIO (convivencia, ACLE y dirección) o EXTERNA (siempre al final del día). La jornada no se guarda: sale de la hora. En detalle, una línea "## E. Media" es una subsección (separada con una línea sutil) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. origen = de dónde vino.'],
+  ['02_Eventos_Calendario', 'Todos los eventos. mensual = SI si aparece en el calendario MENSUAL (los hitos del calendario anual) o NO si es solo de la semana. detalle = lo que ocurre hora a hora (una línea por horario, ej. "08:30 Ingreso a sala"), visible solo en la semana, el PDF y el parte diario. seccion = INFO (información: plazos, feriados, cambios de horario; en rojo bajo la fecha), ESTUDIANTES, UTP, PIE, COLEGIO (convivencia, ACLE y dirección) o EXTERNA (siempre al final del día). La jornada no se guarda: sale de la hora. En detalle, una línea "## E-Media" es una subsección (separada con una línea sutil) y una línea "08:10 | 2° Medio A | Acto | Gimnasio" es hora | curso | actividad | lugar. origen = de dónde vino.'],
   ['03_Ausencias_Reemplazos', 'Ausencias y quién cubre cada bloque (columna cobertura: la administra la app). Para agregar a mano basta con fecha (desde), hasta (vacío = un día), func_id (correo institucional o código F), jornada (mañana, tarde o ambas) y tipo (licencia, administrativo o medio administrativo): el resto se completa al abrir la plataforma.'],
-  ['04_Funcionarios', 'Docentes y equipo PIE. No incluye RUT.'],
-  ['05_Espacios_Edificios', 'edificio = ED_MATRIZ, ED_CICLO_MENOR, ED_PIE o ED_COMUNES.'],
-  ['06_Cursos', 'El id es el nombre del curso. jornada = MANANA o TARDE.'],
-  ['07_Matriz_Fija_Semanal', 'categoria = TALLER_ACLE, REFORZAMIENTO o REUNION_FIJA. dia = 1 (lunes) a 5 (viernes).'],
+  ['04_Funcionarios', 'Nómina de funcionarios: nombres, apellidos, estamento (Docente, Asistente, Gestión), cumpleanos (MM-DD), ciclos (E-Parvularia, Primer-Ciclo, Segundo-Ciclo, E-Media), correo y horas. No incluye RUT.'],
+  ['05_Espacios_Edificios', 'Dependencias. edificio = ED_MATRIZ, ED_CICLO_MENOR, ED_PIE o ED_COMUNES. encargado_id = ficha de 04_Funcionarios.'],
+  ['06_Cursos', 'El id es el nombre del curso. ciclo = E-Parvularia, Primer-Ciclo, Segundo-Ciclo o E-Media. jornada = MANANA o TARDE. profesor_jefe_id, profesor_pie_id (titular) y equipo_pie_ids (resto del equipo PIE).'],
+  ['07_Matriz_Fija_Semanal', 'categoria = TALLER_ACLE, REFORZAMIENTO, REUNION_FIJA o USO_ESPACIO. dia = 1 (lunes) a 5 (viernes). participantes_ids = fichas F separadas por coma.'],
   ['08_Bloques_Docentes', 'Horario de cada funcionario por bloque. De aquí salen los horarios de cursos, la sábana y la cobertura. tipo = CLASE, CODOC, NOLECT, AULAREC, COLAB, COLACION, TURNO, CONSEJO, LINEAL, DEPTO, COORD, GESTION, APOD, ACLE.'],
-  ['09_Cumpleanos', 'Cumpleaños de funcionarios: nombre, dia (1-31) y mes (1-12). Sin año ni RUN. Se cargan desde los listados de docentes y asistentes del Mineduc (.csv) en Ajustes → Agregar desde archivos originales.'],
-  ['10_Proyectos', 'Proyectos de la Planeación UTP (carta Gantt). area = GP (Gestión Pedagógica), LID (Liderazgo), CONV (Convivencia) o REC (Gestión de Recursos). estado = EN_CURSO, BORRADOR o CERRADO. doc_url = enlace al Doc del proyecto (acta y bitácora). orden = posición dentro de su área. No guardes aquí notas privadas: esta base la ve el equipo directivo.'],
-  ['11_Tareas', 'Tareas de cada proyecto: una barra en la Gantt desde inicio hasta fin (AAAA-MM-DD). hito = SI si es un solo día clave (rombo). estado = PENDIENTE, EN_CURSO o HECHA. duracion_min = minutos estimados para reservar tiempo en el calendario. agendada = cuándo quedó bloqueada en el calendario. evento_id = id del evento de 02_Eventos_Calendario con el que se relaciona (opcional).'], [''],
+  ['10_Proyectos', 'Proyectos de la Planeación UTP (carta Gantt). area = GP, LID, CONV o REC. responsable_id = ficha de 04_Funcionarios. estado = EN_CURSO, BORRADOR o CERRADO.'],
+  ['11_Tareas', 'Tareas de cada proyecto: una barra en la Gantt desde inicio hasta fin (AAAA-MM-DD). responsable_id = ficha de 04_Funcionarios. hito = SI si es un solo día clave (rombo). estado = PENDIENTE, EN_CURSO o HECHA.'],
+  ['12_Reservas', 'Reservas puntuales de espacios realizadas por docentes.'],
+  ['13_Cursos_Sin_Clases', 'Días o tramos sin clases por salida pedagógica o cierre anticipado.'],
+  ['14_Solicitudes', 'Solicitudes de permiso de docentes con material adjunto para sus reemplazos.'], [''],
   ['REGLAS AL EDITAR A MANO:'],
   ['• No cambies la columna id ni los nombres de las hojas o encabezados. Para agregar una fila, inventa un id nuevo que no se repita.'],
-  ['• Fechas como texto AAAA-MM-DD (ej.: 2026-11-12) y horas como texto HH:MM (ej.: 08:45).'],
-  ['• Las hojas VISTA_… (calendario por mes) son solo para leer o imprimir: se regeneran al descargar y sus cambios NO se cargan.'],
+  ['• Fechas como texto AAAA-MM-DD (ej.: 2026-11-12), cumpleaños como MM-DD (ej.: 03-15) y horas como texto HH:MM (ej.: 08:45).'],
   ['• Contiene datos personales del colegio: no lo subas a GitHub ni lo compartas fuera del equipo directivo.']
 ];
 function importarUnificada(X, wb) {
-  const tablas = {}, res = [];
+  const tablas = {}, res = [], legCurso = [], legEsp = [], legPlan = [];
   for (const n of wb.SheetNames) { const t = HOJA_DE[n]; if (!t) continue;
     const cols = ESQUEMA[t][1], vistos = new Set(), rows = [];
     for (const r of X.utils.sheet_to_json(wb.Sheets[n], { raw: false, defval: '', dateNF: 'yyyy-mm-dd' })) {
       const id = String(r.id == null ? '' : r.id).trim(); if (!id || vistos.has(id)) continue; vistos.add(id);
       const o = { id }; for (const k of cols) { if (k === 'id') continue; let x = String(r[k] == null ? '' : r[k]).trim(); if (x === '') continue;
-        if ((k === 'ini' || k === 'fin') && t !== 'tareas') x = hhmm(x) || x; else if (k === 'dia' || k === 'orden' || k === 'mes') x = +x || 0; o[k] = x; }
+        if ((k === 'ini' || k === 'fin') && t !== 'tareas') x = hhmm(x) || x; else if (k === 'dia' || k === 'orden') x = +x || 0; o[k] = x; }
+      if (t === 'funcionarios') {
+        if (!o.nombres && !o.apellidos && r.nombre) { const sp = splitNombre(String(r.nombre).trim(), r.estamento || ''); o.nombres = sp.nombres; o.apellidos = sp.apellidos; }
+        if (o.estamento) { const e = estamentos(o).join(','); if (e) o.estamento = e; }
+        if (o.ciclo) { const c = ciclosLista(o.ciclo).join(','); if (c) o.ciclo = c; }
+        if (o.cubre_ciclos) { const cc = ciclosLista(o.cubre_ciclos).join(','); if (cc) o.cubre_ciclos = cc; }
+        if (o.cumpleanos) { const p = parseCumple(o.cumpleanos); if (p) o.cumpleanos = fmtCumple(p.mes, p.dia); }
+      }
+      if (t === 'cursos') {
+        if (o.ciclo) o.ciclo = normCiclo(o.ciclo) || o.ciclo;
+        if ((!o.profesor_jefe_id && r.profesor_jefe) || (!o.equipo_pie_ids && r.equipo_pie)) legCurso.push({ o, pj: String(r.profesor_jefe || '').trim(), pie: String(r.equipo_pie || '').trim() });
+      }
+      if (t === 'espacios' && !o.encargado_id && r.encargado) legEsp.push({ o, enc: String(r.encargado).trim() });
+      if ((t === 'proyectos' || t === 'tareas') && !o.responsable_id && r.responsable) legPlan.push({ o, resp: String(r.responsable).trim() });
       if (t === 'matriz' && o.categoria === 'TALLER_ACLE' && o.titulo) o.titulo = sinTaller(o.titulo); // los talleres se nombran sin "Taller"
       if (t === 'eventos') { if (!o.detalle && r.nota) o.detalle = String(r.nota).trim(); if (!o.origen && r.tipo) o.origen = String(r.tipo).trim(); Object.assign(o, migrarEvento(o) || {}); if (o.mensual) o.mensual = /^s/i.test(o.mensual) ? 'SI' : 'NO'; if (o.especial) o.especial = /^s/i.test(o.especial) ? 'SI' : 'NO'; } // bases anteriores (nota, tipo)
       rows.push(o);
     }
     tablas[t] = rows;
+  }
+  // Resolver referencias por nombre desde libros antiguos (usando funcionarios importados o actuales)
+  const fPool = [...(tablas.funcionarios || []), ...all('funcionarios')], fIdx = new Map();
+  for (const f of fPool) { const nc = nombreCompleto(f); if (nc && !fIdx.has(norm(nc))) fIdx.set(norm(nc), f.id); }
+  const resId = v => { const s = String(v || '').trim(); return !s ? '' : esIdF(s) ? s : (fIdx.get(norm(s)) || idPersona(s)); };
+  for (const { o, pj, pie } of legCurso) {
+    if (!o.profesor_jefe_id && pj) { const id = resId(pj); if (esIdF(id)) o.profesor_jefe_id = id; }
+    if (!o.equipo_pie_ids && pie) o.equipo_pie_ids = pie.split(',').map(resId).filter(esIdF).join(',');
+  }
+  for (const { o, enc } of legEsp) { const id = resId(enc); if (id) o.encargado_id = id; }
+  for (const { o, resp } of legPlan) { const id = resId(resp); if (id) o.responsable_id = id; }
+  // Hoja legacy 09_Cumpleanos en libros antiguos → fusionar en 04_Funcionarios.cumpleanos
+  const shCum = wb.Sheets['09_Cumpleanos'] || wb.Sheets['SIG_cumpleanos'];
+  if (shCum) {
+    const legCums = X.utils.sheet_to_json(shCum, { raw: false, defval: '' });
+    if (!tablas.funcionarios) tablas.funcionarios = all('funcionarios').map(f => ({ ...f }));
+    const fMap = new Map(tablas.funcionarios.map(f => [f.id, f]));
+    const fNom = new Map(tablas.funcionarios.map(f => [norm(nombreCompleto(f)), f]));
+    for (const c of legCums) {
+      const md = fmtCumple(+c.mes, +c.dia); if (!md) continue;
+      const f = (c.func_id && fMap.get(String(c.func_id).trim())) || fNom.get(norm(c.nombre || ''));
+      if (f && !f.cumpleanos) f.cumpleanos = md;
+    }
   }
   // Validación mínima antes de reemplazar: evita vaciar la app con un libro dañado.
   for (const e of tablas.eventos || []) if (!/^\d{4}-\d{2}-\d{2}$/.test(e.fecha || '')) throw new Error(`Fecha inválida en 02_Eventos_Calendario (id ${e.id}): "${e.fecha || ''}". Usa texto AAAA-MM-DD.`);
@@ -303,39 +356,35 @@ function importarUnificada(X, wb) {
     const ya = new Map(all(t).map(r => [r.id, JSON.stringify(r)])); let nuevas = 0, cambiadas = 0; const aEscribir = [];
     for (const r of tablas[t]) { const prev = ya.get(r.id); if (prev === undefined) { nuevas++; aEscribir.push(r); } else if (prev !== JSON.stringify(r)) { cambiadas++; aEscribir.push(r); } }
     if (aEscribir.length) bulk(t, aEscribir);
-    if (nuevas || cambiadas) res.push(`${{ cumpleanos: 'cumpleaños', matriz: 'actividades fijas' }[t] || t}: ${nuevas} nuevas, ${cambiadas} actualizadas`);
+    if (nuevas || cambiadas) res.push(`${{ matriz: 'actividades fijas' }[t] || t}: ${nuevas} nuevas, ${cambiadas} actualizadas`);
   }
   return `Base unificada cargada (fusionada, no se borró nada): ${res.length ? res.join('; ') : 'sin diferencias con lo que ya había'}.`;
 }
 export async function exportarLibro() {
-  const X = await sheetjs(), wb = X.utils.book_new();
-  // 1) Calendario en formato humano: una hoja por mes, grilla Lunes–Domingo con una línea por evento.
-  const sem = semanas(); if (sem.length) {
-    const y = +sem[0].inicio.slice(0, 4), porDia = {};
-    for (const e of all('eventos')) (porDia[e.fecha] = porDia[e.fecha] || []).push((e.hora ? e.hora + ' ' : '') + e.titulo + (e.espacio_id ? ` (${nombreEspacio(e.espacio_id)})` : ''));
-    for (let m = 2; m <= 11; m++) {
-      const aoa = [[`${MESES[m].toUpperCase()} ${y}`], DIAS.slice(1)];
-      let d = `${y}-${String(m + 1).padStart(2, '0')}-01`; d = addDias(d, 1 - dow(d));
-      for (;;) {
-        const f = [], t = [];
-        for (let i = 0; i < 7; i++, d = addDias(d, 1)) { const en = d.slice(0, 4) == y && pd(d).getUTCMonth() === m; f.push(en ? d : ''); t.push(en ? (porDia[d] || []).join('\n') : ''); }
-        if (!f.some(Boolean)) break;
-        aoa.push(f, t);
-      }
-      const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = Array(7).fill({ wch: 30 }); X.utils.book_append_sheet(wb, ws, MESES[m].toUpperCase());
-    }
-  }
-  XLSX_escribir(X, wb);
+  const X = await sheetjs();
+  XLSX_escribir(X);
 }
-function XLSX_escribir(X, vistas) {
+function XLSX_escribir(X) {
   const wb = X.utils.book_new(), lee = X.utils.aoa_to_sheet(LEEME); lee['!cols'] = [{ wch: 28 }, { wch: 120 }]; X.utils.book_append_sheet(wb, lee, 'LEEME');
-  const ANCHO = { titulo: 46, mensual: 9, nombre: 34, detalle: 34, nota: 40, cobertura: 30, participantes: 40, equipo_pie: 40, profesor_jefe: 28, cargo: 34, id: 20, foco: 30 };
+  const ANCHO = { titulo: 46, mensual: 9, nombres: 24, apellidos: 24, nombre: 34, detalle: 34, nota: 40, cobertura: 30, participantes_ids: 28, equipo_pie_ids: 20, profesor_jefe_id: 14, profesor_pie_id: 14, encargado_id: 14, responsable_id: 16, cumpleanos: 12, cargo: 34, id: 20, foco: 30 };
+  const val = (t, r, k) => {
+    if (t === 'eventos') { if (k === 'seccion') return seccionDe(r); if (k === 'mensual') return r.mensual || 'NO'; }
+    if (t === 'funcionarios') {
+      if ((k === 'nombres' || k === 'apellidos') && !r.nombres && !r.apellidos && r.nombre) return splitNombre(r.nombre, r.estamento)[k];
+      if (k === 'estamento') return estamentos(r).join(',');
+      if (k === 'ciclo') return ciclosLista(r.ciclo).join(',');
+      if (k === 'cubre_ciclos') return ciclosLista(r.cubre_ciclos).join(',');
+    }
+    if (t === 'cursos' && k === 'ciclo') return normCiclo(r.ciclo) || r.ciclo || '';
+    if (t === 'espacios' && k === 'encargado_id') return r.encargado_id || r.encargado || '';
+    if ((t === 'proyectos' || t === 'tareas') && k === 'responsable_id') return r.responsable_id || r.responsable || '';
+    return r[k] == null ? '' : String(r[k]);
+  };
   for (const t in ESQUEMA) { const [hoja, cols] = ESQUEMA[t];
     const orden = t === 'tareas' ? (a, b) => String(a.inicio).localeCompare(String(b.inicio)) || String(a.proyecto_id).localeCompare(String(b.proyecto_id)) : t === 'proyectos' ? (a, b) => String(a.area).localeCompare(String(b.area)) || (+a.orden || 99) - (+b.orden || 99) : t === 'eventos' || t === 'ausencias' ? (a, b) => String(a.fecha).localeCompare(String(b.fecha)) : t === 'semanas' ? (a, b) => String(a.inicio).localeCompare(String(b.inicio)) : t === 'cursos' ? (a, b) => a.orden - b.orden : t === 'bloques' ? (a, b) => String(a.func_id).localeCompare(String(b.func_id), 'es', { numeric: true }) || a.dia - b.dia || tmin(a.ini) - tmin(b.ini) : (a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true });
-    const aoa = [cols].concat(all(t).slice().sort(orden).map(r => cols.map(k => t === 'eventos' && k === 'seccion' ? seccionDe(r) : t === 'eventos' && k === 'mensual' ? (r.mensual || 'NO') : t === 'eventos' && (k === 'especial' || k === 'area') ? '' : r[k] == null ? '' : String(r[k]))));
+    const aoa = [cols].concat(all(t).slice().sort(orden).map(r => cols.map(k => val(t, r, k))));
     const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = cols.map(k => ({ wch: ANCHO[k] || 14 })); ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(aoa.length - 1, 0), c: cols.length - 1 } }) };
     X.utils.book_append_sheet(wb, ws, hoja); }
-  for (const n of vistas.SheetNames) X.utils.book_append_sheet(wb, vistas.Sheets[n], 'VISTA_' + n);
   X.writeFile(wb, `Gestion-BD_${new Date().toISOString().slice(0, 10)}.xlsx`, { compression: true });
 }
 export { EDIFICIOS };
@@ -361,7 +410,7 @@ function rsLugar(l, curso) {
 }
 function rsPersona(n) { // "Valentina Medina" / "ISABEL CONTRERAS CHANDIA" → ID de la nómina si hay una sola coincidencia (nombre + apellido)
   const t = new Set(norm(n).split(' ').filter(w => w.length > 2)); if (t.size < 2) return '';
-  const c = all('funcionarios').filter(f => { const w = new Set(norm(f.nombre).split(' ')); let k = 0; for (const x of t) if (w.has(x)) k++; return k >= 2; });
+  const c = all('funcionarios').filter(f => { const w = new Set(norm(nombreCompleto(f)).split(' ')); let k = 0; for (const x of t) if (w.has(x)) k++; return k >= 2; });
   return c.length === 1 ? c[0].id : '';
 }
 async function importarReservas(X, wb) {

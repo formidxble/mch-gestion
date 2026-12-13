@@ -35,7 +35,9 @@ export async function pdfSemana(l) {
   // ---- contenido: burbujas = { k, t (título), h (hora), ls: [{ sub } | { b, x }] } ----
   const horaEnT = e => e.hora && txt(e.titulo).includes(String(e.hora).slice(0, 5));
   const det = d => L.parseDetalle(d).map(i => i.sub !== undefined ? { sub: txt(i.sub) } : { b: txt((i.hora || '').replace('-', '-')), x: txt(L.textoItem(i)) });
-  const burbuja = (k, e) => ({ k, t: txt(e.titulo), h: e.hora && !horaEnT(e) ? txt(e.hora) : '', ls: [...([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).length ? [{ b: '', x: txt([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · ')) }] : []), ...det(e.detalle)] });
+  const curEv = e => String(e.cursos || '').split(',').map(x => x.trim()).filter(Boolean).map(L.nombreCurso).join(', ');
+  const lugEv = e => [...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)).filter(Boolean))].join(', ');
+  const burbuja = (k, e) => { const ex = !e.detalle ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : ''; return { k, t: txt(e.titulo), h: e.hora && !horaEnT(e) ? txt(e.hora) : '', ls: [...(ex ? [{ b: '', x: txt(ex) }] : []), ...det(e.detalle)] }; };
   const grupo = (k, t, ls) => ls.length ? [{ k, t, ls }] : [];
   const deEv = e => [{ b: e.hora && !horaEnT(e) ? txt(e.hora) : '', x: txt(e.titulo) }, ...det(e.detalle)];
   const deMat = (m, quita) => ({ b: m.ini, x: txt(quita ? m.titulo.replace(quita, '') : m.titulo) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') });

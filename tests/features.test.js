@@ -37,7 +37,7 @@ const { chromium } = require('playwright'); const assert = require('assert'); co
   const t = await ev('Trabün'); assert.equal(t.fecha, '2026-11-13'); assert.equal(t.seccion, 'FUNCIONARIOS'); console.log('✓ arrastrar entre días y secciones (semana)');
   assert.equal(await p.locator('[data-k=foco], .card.foco').count(), 0); console.log('✓ sin la franja de foco / consejo / reunión lineal');
   // Horario: swap de bloques
-  await p.goto(U + '/#horarios'); await p.click('[data-a=ciclo][data-v="Enseñanza Media"]'); await p.click('[data-a=curso][data-v="2° MEDIO B"]'); await p.waitForSelector('[data-a=curso][data-v="2° MEDIO B"].on'); await p.waitForTimeout(100);
+  await p.goto(U + '/#horarios'); await p.click('[data-a=ciclo][data-v="E-Media"]'); await p.click('[data-a=curso][data-v="2° MEDIO B"]'); await p.waitForSelector('[data-a=curso][data-v="2° MEDIO B"].on'); await p.waitForTimeout(100);
   const txt = s => p.locator(`[data-drop="${s}"] .hb b`).first().textContent(); const a0 = await txt('hc:M1:1'), b0 = await txt('hc:M3:2');
   await arrastrar(p.locator('[data-drag="hc:M1:1"]'), p.locator('[data-drop="hc:M3:2"]')); await p.waitForTimeout(150); assert.equal(await txt('hc:M1:1'), b0); assert.equal(await txt('hc:M3:2'), a0); console.log(`✓ swap de bloques: ${a0} ⇄ ${b0}`);
   // Táctil: pulsación larga y arrastre

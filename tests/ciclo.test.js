@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await p.evaluate(async () => { const S = await import('/js/store.js'); S.put('ausencias', { id: 'T1', fecha: '2026-11-10', hasta: '2026-11-10', func_id: 'F62', nombre: 'Mellado', motivo: 'Licencia', tipo: 'LICENCIA', jornada: 'AMBAS' }); });
   await p.goto(U + '/#hoy'); await p.waitForSelector('[data-a=ver-ciclo]'); await p.click('[data-a=ver-ciclo][data-ini="09:45"]'); await p.waitForSelector('.modal .tbl.ciclo');
   let t = await p.textContent('.modal'); console.log(t.replace(/\s+/g, ' ').slice(0, 700));
-  assert(/Enseñanza Media/.test(t) && /3° MEDIO A/.test(t) && /Electivos a esta hora/.test(t) && /Física/.test(t) && /Romina Rodríguez/.test(t), 'ventana del ciclo con electivos, docentes y PIE');
+  assert(/E-Media/.test(t) && /3º Medio A/.test(t) && /Electivos a esta hora/.test(t) && /Física/.test(t) && /Romina Rodríguez/.test(t), 'ventana del ciclo con electivos, docentes y PIE');
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   // notita del reemplazo
   await p.click('[data-a=nota-cob]'); await p.fill('#f_nota_cob', 'Deja guía en UTP'); await p.click('[data-a=guardar-nota-cob]'); await p.waitForTimeout(300);
