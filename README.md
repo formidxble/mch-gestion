@@ -96,6 +96,7 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
 - **Ausencias:** un solo formulario *Registrar ausencia* (Hoy, Licencias y parte diario). Las **licencias** se resuelven
   completas en su ficha: *se cubre por bloques en Hoy*, *una persona todo el período* o *no requiere reemplazo*. La asignación
   bloque a bloque se hace solo en **Hoy**.
+- **Hoy · Actividades del día:** una sola lista (sin separar mañana y tarde), por sección y luego por hora.
 - **Hoy:** cada bloque sin docente muestra quién puede cubrir, por prioridad: verde = PIE que ya está en ese curso; amarillo =
   PIE del curso en aula de recursos; celeste = convivencia; rojo = docente cuyo curso no tiene clases o PIE del curso en
   horas no lectivas o con otro curso. Quien solo está en horas no lectivas no se sugiere (se puede escribir con «Otro nombre…»).
