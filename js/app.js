@@ -782,7 +782,7 @@ const SEC_OPC = Object.entries(L.SECCIONES);
 const movDet = `<span class="dmv"><button type="button" class="ibtn sm" data-a="det-mv" data-n="-1" aria-label="Subir" title="Subir">▲</button><button type="button" class="ibtn sm" data-a="det-mv" data-n="1" aria-label="Bajar" title="Bajar">▼</button></span>`;
 const filaDet = i => i.sub !== undefined
   ? `<div class="drow dsubrow">${movDet}<input data-f="sub" value="${esc(i.sub)}" placeholder="Subsección (ej.: E. Media, 1° Ciclo)" aria-label="Subsección"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`
-  : `<div class="drow">${movDet}<input data-f="hora" value="${esc(i.hora || '')}" placeholder="Hora" aria-label="Hora" class="dh"><input data-f="curso" list="dl-dcur" value="${esc(i.curso || '')}" placeholder="Curso o ciclo" aria-label="Curso o ciclo" autocomplete="off"><input data-f="act" value="${esc(i.act || '')}" placeholder="Actividad" aria-label="Actividad"><input data-f="lugar" list="dl-lugar" value="${esc(i.lugar || '')}" placeholder="Lugar" aria-label="Lugar" autocomplete="off"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`;
+  : `<div class="drow">${movDet}<input data-f="hora" value="${esc(i.hora || '')}" placeholder="Hora" aria-label="Hora" class="dh"><span class="dcur"><input data-f="curso" list="dl-dcur" value="${esc(i.curso || '')}" placeholder="Curso o ciclo" aria-label="Curso o ciclo" autocomplete="off"><button type="button" class="dcur-b" data-a="det-cur" title="Elegir uno o más cursos o ciclos" aria-label="Elegir uno o más cursos o ciclos">${ic('plus')}</button></span><input data-f="act" value="${esc(i.act || '')}" placeholder="Actividad" aria-label="Actividad"><input data-f="lugar" list="dl-lugar" value="${esc(i.lugar || '')}" placeholder="Lugar" aria-label="Lugar" autocomplete="off"><button type="button" class="ibtn sm" data-a="det-del" aria-label="Quitar">${ic('x')}</button></div>`;
 // Con estudiantes se eligen cursos; en las secciones de funcionarios, ciclos.
 const opcCurso = sec => (sec === 'ESTUDIANTES' || sec === 'INFO' ? [...cursosOrd().map(c => c.id), 'Todos los cursos', ...L.CICLOS] : [...L.CICLOS, 'Todos los ciclos']).map(v => `<option value="${esc(v)}">`).join('');
 const opcLugar = () => all('espacios').slice().sort(L.porOrdenEsp).map(x => `<option value="${esc(x.nombre)}">`).join('');
@@ -791,6 +791,25 @@ const editorDet = (d, sec) => `<div class="detedit"><div class="dhead"><b>Detall
   <div class="row sm"><button type="button" class="btn sm" data-a="det-add" data-t="item">${ic('plus')} Línea</button><button type="button" class="btn sm" data-a="det-add" data-t="sub">${ic('plus')} Subsección</button></div>
   <datalist id="dl-dcur">${opcCurso(sec)}</datalist><datalist id="dl-lugar">${opcLugar()}</datalist>
   <input type="hidden" name="detalle" value="${esc(d || '')}"></div>`;
+/** Elegir varios cursos o ciclos para una línea del detalle: ventana encima del editor con casillas; se guardan separados por coma. */
+function pickCursos(inp) {
+  cerrarPop(); document.querySelectorAll('[data-pick]').forEach(x => delete x.dataset.pick); inp.dataset.pick = '1';
+  const sec = (($('[data-form=ev] [name=seccion]:checked') || {}).value) || 'ESTUDIANTES', conCursos = sec === 'ESTUDIANTES' || sec === 'INFO';
+  const sel = String(inp.value || '').split(',').map(x => x.trim()).filter(Boolean), tiene = v => sel.some(x => L.norm(x) === L.norm(v));
+  const chip = (v, txt, cls = '') => `<label class="chip chk-chip ${cls}"><input type="checkbox" data-pv="${esc(v)}" ${tiene(v) ? 'checked' : ''}><span>${esc(txt)}</span></label>`;
+  const grupos = L.CICLOS.map(ci => { const cs = cursosOrd().filter(c => c.ciclo === ci); return cs.length || !conCursos ? `<div class="susp-ciclo"><div class="chips">${chip(ci, ci, 'ciclo')}${conCursos ? cs.map(c => chip(c.id, cursoCorto(c.id))).join('') : ''}</div></div>` : ''; }).join('');
+  const todos = conCursos ? 'Todos los cursos' : 'Todos los ciclos';
+  document.body.insertAdjacentHTML('beforeend', `<div class="pop-ovl" data-a="cerrar-pop"><div class="pop pop-sm" role="dialog" aria-modal="true" aria-label="Elegir cursos o ciclos">
+    <div class="mhead"><h2>${conCursos ? 'Cursos o ciclos' : 'Ciclos'}</h2><button class="ibtn" data-a="cerrar-pop" aria-label="Cerrar">${ic('x')}</button></div>
+    <div class="mbody"><p class="muted sm">Marca uno o más. ${conCursos ? 'Elige el ciclo completo o cursos sueltos.' : ''}</p><div class="chips">${chip(todos, todos, 'ciclo')}</div>${grupos}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn" data-a="pick-limpiar">Quitar todos</button><button type="button" class="btn dark" data-a="pick-ok">Listo</button></div></div></div></div>`);
+  $('.pop-ovl').dataset.extra = JSON.stringify(sel.filter(x => ![todos, ...L.CICLOS, ...cursosOrd().map(c => c.id)].some(v => L.norm(v) === L.norm(x)))); // texto libre que no está en la lista: se conserva
+}
+function pickOk() {
+  const inp = $('[data-pick]'), ov = $('.pop-ovl'); if (!inp || !ov) return cerrarPop();
+  const vals = [...ov.querySelectorAll('[data-pv]:checked')].map(x => x.dataset.pv), extra = JSON.parse(ov.dataset.extra || '[]');
+  inp.value = [...vals, ...extra].join(', '); delete inp.dataset.pick; cerrarPop(); inp.dispatchEvent(new Event('change', { bubbles: true }));
+}
 function syncDet(form) { const h = form && form.querySelector('[name=detalle]'); if (!h) return; h.value = L.serializarDetalle([...form.querySelectorAll('.drow')].map(r => { const v = k => (r.querySelector(`[data-f=${k}]`) || {}).value || ''; return r.classList.contains('dsubrow') ? { sub: v('sub') } : { hora: v('hora').trim(), curso: v('curso'), act: v('act'), lugar: v('lugar') }; }).filter(i => i.sub !== undefined ? i.sub.trim() : (i.hora || i.curso || i.act || i.lugar))); }
 /** Los cursos y el espacio que antes iban en su propio campo pasan a una línea del detalle (si no estaban ya ahí). */
 function detalleConFicha(e) {
@@ -1049,6 +1068,7 @@ const A = {
   'edit-cum': el => mCumple(el.dataset.id, el.dataset.f),
   pdf: () => { toast('Generando PDF…'); import('./pdf.js').then(m => m.pdfSemana(lunes())).then(n => toast('PDF descargado: ' + n, 'ok')).catch(e => toast(e.message || 'No se pudo generar el PDF', 'err')); },
   cerrar: cerrarModal, 'cerrar-ovl': (el, e) => { if (e.target === el) cerrarModal(); },
+  'det-cur': el => pickCursos(el.closest('.dcur').querySelector('input')), 'pick-ok': pickOk, 'pick-limpiar': () => document.querySelectorAll('.pop-ovl [data-pv]').forEach(x => { x.checked = false; }),
   'ver-horarios': () => { cerrarPop(); popHorarios(($('[data-form=ev] [name=fecha]') || {}).value || ui.fecha); }, 'ph-ciclo': el => popHorarios($('.pop-ovl .pop').dataset.f, el.dataset.v), 'cerrar-pop': (el, e) => { if (el.classList.contains('ibtn') || e.target === el) cerrarPop(); },
   fecha: el => { ui.fecha = L.addDias(ui.fecha, +el.dataset.n); if (Math.abs(+el.dataset.n) === 1) { const s = Math.sign(+el.dataset.n); while (L.dow(ui.fecha) > 5) ui.fecha = L.addDias(ui.fecha, s); } ui.sabDia = 0; },
   'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { cerrarModal(); ui.fecha = el.dataset.f; location.hash = '#hoy'; },
@@ -1111,7 +1131,7 @@ Object.assign(A, P.ACCIONES);
 document.addEventListener('click', e => {
   if (e.target.closest('.brand') && ed()) { const t = Date.now(); toquesEscudo = toquesEscudo.filter(x => t - x < 2500).concat(t); if (toquesEscudo.length >= 5) { toquesEscudo = []; e.preventDefault(); location.hash = '#revision'; toast('Modo revisión de datos', 'ok'); return; } }
   const el = e.target.closest('[data-a]'); if (!el) return;
-  if (el.dataset.a === 'cerrar-ovl' && e.target !== el) return; // clic dentro de la ventana: dejar funcionar casillas, opciones y enlaces
+  if ((el.dataset.a === 'cerrar-ovl' || el.classList.contains('pop-ovl')) && e.target !== el) return; // clic dentro de la ventana: dejar funcionar casillas, opciones y enlaces
   if (el.tagName !== 'A') e.preventDefault();
   const fnA = A[el.dataset.a]; if (fnA) { fnA(el, e); pedir(); }
 });

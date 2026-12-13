@@ -181,6 +181,9 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
   `02_Eventos_Calendario` con `SI` (vacío o `NO` = no se publica). Un script aparte lee la base y lleva a la web las filas con
   `web` = `SI` y `_del` vacío; puede usar `fecha`, `hora`, `titulo`, `detalle` (líneas «hora · curso · actividad · lugar»;
   «== Título» abre una subsección) y `seccion`. Necesita el Apps Script republicado (columna nueva).
+- **Varios cursos o ciclos por línea:** en *Detalles*, el botón **+** junto a «Curso o ciclo» abre casillas por ciclo
+  (ciclo completo o cursos sueltos; con secciones de funcionarios, solo ciclos). Se guardan separados por coma
+  («1° BÁSICO A, 2° BÁSICO B») y cuentan para los avisos de lugar y evaluaciones. También se puede escribir a mano.
 - **Horarios de los cursos:** en el editor de eventos, el enlace *Horarios de los cursos* (bajo Horario) abre una ventana
   encima, sin cerrar el editor, con el horario de cada curso el día de la actividad: una tabla por ciclo (pestañas), bloques
   en filas y cursos en columnas, con asignatura y docente. Se resaltan los bloques que cruzan la hora de la actividad y se
