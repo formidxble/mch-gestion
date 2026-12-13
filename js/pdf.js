@@ -43,7 +43,7 @@ export async function pdfSemana(l) {
     const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k);
     if (barra === 'REF') return grupo('ref', 'Reforzamiento', L.rutinaDe(f, { REFORZAMIENTO: 1 }).map(m => deMat(m, /^reforzamiento\s+/i)));
     if (barra === 'TAL') return grupo('tal', 'Talleres extraescolares', L.rutinaDe(f, { TALLER_ACLE: 1 }).map(m => deMat(m, /^taller(?:es)?\s+(de\s+)?/i)));
-    if (barra === 'INFO') return [...grupo('nota', 'Información', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
+    if (barra === 'INFO') return [...grupo('nota', '', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
     if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
     const R = L.reunionesDia(f, evs), lineaFija = (e, m) => !e.hora && !e.espacio_id && !e.detalle && m ? [{ b: `${m.ini}-${m.fin}`, x: m.sala_id ? `(${txt(L.nombreEspacio(m.sala_id))})` : '' }] : [];
     // reuniones: la de la semana (consejo, lineal o cambiada solo ese día) es su propia burbuja; la fija que cambia no se repite

@@ -142,7 +142,7 @@ const horaEnTitulo = e => !!e.hora && String(e.titulo).replace('.', ':').include
 const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}" ${e.detalle ? `title="${esc(L.parseDetalle(e.detalle).map(i => i.sub !== undefined ? '— ' + i.sub : [i.hora, L.textoItem(i)].filter(Boolean).join(' ')).join('\n').slice(0, 400))}"` : ''}>${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b></div>`
   : `<div class="ev k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b>${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${!e.detalle && (e.cursos || e.espacio_id) ? `<small>${esc([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · '))}</small>` : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
 // Burbuja que agrupa varias líneas de un mismo tipo en un día (notas, cumpleaños, reforzamiento, talleres, reuniones, externas).
-const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}"><b class="gt">${titulo}</b>${lineas.join('')}</div>` : '';
+const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}">${titulo ? `<b class="gt">${titulo}</b>` : ''}${lineas.join('')}</div>` : '';
 const linEv = e => `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${detalleHTML(e.detalle)}</div>`;
 // Reunión de un día con su propio título; si no trae horario ni líneas, muestra el horario y la sala de la reunión fija que cambia.
 const burbujaReu = ({ e, fija }, k) => { const lug = L.nombreEspacio(e.espacio_id), hr = e.hora && !horaEnTitulo(e) ? String(e.hora).replace('-', '–') : '';
@@ -309,7 +309,7 @@ function celdaSemana(f, i, barra, E, dups, cum) {
   let h = '';
   if (barra === 'INFO') { // bajo la fecha: información (plazos, feriados, cambios de horario) en rojo y cumpleaños
     const info = de('INFO'), cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f);
-    h += E ? chips(info) : grupo('nota', 'Información', info.map(linEv));
+    h += E ? chips(info) : grupo('nota', '', info.map(linEv));
     h += grupo('cum', '🎂 ¡Feliz cumpleaños!', cs.map(c => `<button class="gl cumn" data-a="edit-cum" data-id="${c.id}">${L.dow(c.fecha) > 5 ? `<b>${L.DIAS[L.dow(c.fecha)].slice(0, 3)} ${+c.dia}</b> ` : ''}${esc(L.nombreCumple(c))}</button>`));
   } else if (barra === 'ESTUDIANTES') {
     h += chips(de('ESTUDIANTES'));                                                                                 // actividades con estudiantes (azul)
