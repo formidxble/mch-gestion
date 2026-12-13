@@ -180,6 +180,9 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
   `02_Eventos_Calendario` con `SI` (vacío o `NO` = no se publica). Un script aparte lee la base y lleva a la web las filas con
   `web` = `SI` y `_del` vacío; puede usar `fecha`, `hora`, `titulo`, `detalle` (líneas «hora · curso · actividad · lugar»;
   «== Título» abre una subsección) y `seccion`. Necesita el Apps Script republicado (columna nueva).
+- **Horarios del día:** en el editor de eventos, el enlace *Horarios del día* (bajo Horario) abre una ventana encima,
+  sin cerrar el editor, con un resumen de esa fecha: entrada y salida de clases por ciclo (según el horario de los cursos),
+  cursos sin clases, el timbre (bloques y recreos) y lo que ya está programado. Esc o clic fuera cierra solo la ventana.
 - **Ajustes:** CRUD de funcionarios, cursos, espacios, matriz fija y semanas lectivas; cargar/descargar la base unificada.
   - *Funcionarios:* lista con nombre, estamento, departamento, ciclo, correo y licencia vigente; clic en un encabezado
     ordena (otro clic invierte, un tercero vuelve al orden por apellido). **Estamento** (`Docente`, `Asistente`, `Gestión`) y

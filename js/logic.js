@@ -489,6 +489,33 @@ const RE_SIN_CLASES = /\b(feriado|interferiado|vacaciones|receso|suspension de c
 export const sinFechas = m => String(m.sin || '').split(',').map(s => s.trim()).filter(Boolean);
 /** Si una actividad fija se hace en esa fecha: dentro de su vigencia (desde/hasta) y no quitada solo esa semana (sin). */
 export function vigente(m, fecha) { return (!m.desde || fecha >= m.desde) && (!m.hasta || fecha <= m.hasta) && !sinFechas(m).includes(fecha); }
+/** Motivo por el que un día no tiene clases ('' si las tiene): fin de semana, fuera del año, receso o un evento «feriado», «sin clases»… */
+export function diaSinClases(fecha) {
+  if (dow(fecha) > 5) return 'Fin de semana';
+  const w = semanaDe(fecha); if (!w) return 'Fuera del año lectivo'; if (!w.num) return w.etiqueta || 'Receso';
+  const e = all('eventos').find(e => e.fecha === fecha && RE_SIN_CLASES.test(norm(e.titulo)) && !/^recuperacion\b/.test(norm(e.titulo)));
+  return e ? e.titulo : '';
+}
+/** Resumen de los horarios del colegio en un día: entrada y salida de clases por ciclo (según el horario de cada curso),
+ *  cursos sin clases, timbre (bloques y recreos) y lo que ya está programado. */
+export function resumenHorarioDia(fecha) {
+  const d = dow(fecha), sin = diaSinClases(fecha), susp = suspensionesDe(fecha);
+  const todoElDia = c => susp.some(x => String(x.cursos || '').split(',').map(t => t.trim()).includes(c) && (!x.jornada || x.jornada === 'AMBAS'));
+  const cursos = all('cursos'), porCiclo = CICLOS.map(ci => {
+    const cs = cursos.filter(c => c.ciclo === ci && !todoElDia(c.id)), ids = new Set(cs.map(c => c.id));
+    const bs = sin ? [] : all('bloques').filter(b => +b.dia === d && ids.has(b.curso_id) && (!b.tipo || b.tipo === 'CLASE' || b.tipo === 'CODOC'));
+    const conClase = new Set(bs.map(b => b.curso_id));
+    return { ciclo: ci, cursos: conClase.size, ini: bs.length ? Math.min(...bs.map(b => tmin(b.ini))) : null, fin: bs.length ? Math.max(...bs.map(b => tmin(b.fin))) : null };
+  }).filter(x => x.cursos);
+  const sinClases = susp.map(x => ({ cursos: String(x.cursos || '').split(',').map(t => t.trim()).filter(Boolean), jornada: x.jornada || 'AMBAS', motivo: x.motivo || '' }));
+  // Timbre: bloques por jornada con los recreos (huecos entre bloques seguidos).
+  const timbre = ['M', 'T'].map(j => { const bl = BLOQUES.filter(b => b.j === j), out = [];
+    bl.forEach((b, i) => { if (i && b.a > bl[i - 1].b) out.push({ recreo: true, i: bl[i - 1].f, f: b.i }); out.push(b); }); return { j, items: out }; });
+  const agenda = [...eventosDe(fecha).map(e => ({ a: tmin(e.hora), hora: e.hora ? String(e.hora).replace('-', '–') : '', titulo: e.titulo, sec: seccionDe(e) })),
+    ...rutinaDe(fecha).map(m => ({ a: tmin(m.ini), hora: `${m.ini}–${m.fin}`, titulo: m.categoria === 'REUNION_FIJA' ? tituloFija(m) : m.titulo, lugar: m.sala_id ? nombreEspacio(m.sala_id) : '', fija: m.categoria }))]
+    .sort((x, y) => (isNaN(x.a) ? -1 : x.a) - (isNaN(y.a) ? -1 : y.a));
+  return { fecha, sin, porCiclo, sinClases, timbre, agenda };
+}
 export function rutinaDe(fecha, cats) {
   const d = dow(fecha); if (d > 5) return [];
   const w = semanaDe(fecha); if (!w || !w.num) return [];

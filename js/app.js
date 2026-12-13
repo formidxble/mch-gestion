@@ -809,6 +809,7 @@ function mEvento(id, pre) {
     ${editorDet(e.detalle, e.seccion)}
     <div id="colis"></div></form>`,
     ed() ? pie(!!id, 'ev', id ? `<button class="btn" data-a="duplicar">Duplicar +7 días</button>` : '') : '', 'wide');
+  { const fh = $('[data-form=ev] #f_hora'); if (fh) fh.closest('.fld').insertAdjacentHTML('beforeend', `<button type="button" class="lnk-hor" data-a="ver-horarios" title="Ver los horarios del colegio ese día">${ic('cal')} Horarios del día</button>`); }
   avisoColision();
 }
 /** «Cosas por resolver» del evento que se edita: lugares ocupados (otra actividad, clase, actividad fija o reserva) y cursos con evaluación ese día. */
@@ -915,6 +916,20 @@ function guardar(f) {
   }
   cerrarModal(); toast('Guardado', 'ok');
 }
+/** Ventana sobre el editor (sin cerrarlo) con los horarios del colegio ese día: clases por ciclo, cursos sin clases, timbre y lo ya programado. */
+function popHorarios(fecha) {
+  cerrarPop(); if (!fecha) return toast('Elige primero la fecha', 'err');
+  const R = L.resumenHorarioDia(fecha), hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const ciclos = R.porCiclo.length ? `<table class="ph-t">${R.porCiclo.map(x => `<tr><td>${esc(x.ciclo)}</td><td><b>${hm(x.ini)}–${hm(x.fin)}</b></td><td class="muted">${x.cursos} curso${x.cursos === 1 ? '' : 's'}</td></tr>`).join('')}</table>` : `<p class="muted sm">${R.sin ? 'No hay clases.' : 'Sin horario de cursos cargado para este día.'}</p>`;
+  const sinC = R.sinClases.length ? `<h4>Cursos sin clases</h4><ul class="ph-l">${R.sinClases.map(x => `<li><b>${esc(x.cursos.join(', '))}</b>${x.jornada !== 'AMBAS' ? ` · ${x.jornada === 'MANANA' ? 'mañana' : x.jornada === 'TARDE' ? 'tarde' : esc(x.jornada)}` : ''}${x.motivo ? ` <span class="muted">${esc(x.motivo)}</span>` : ''}</li>`).join('')}</ul>` : '';
+  const timbre = `<div class="ph-tim">${R.timbre.map(t => `<div><h5>${t.j === 'M' ? 'Mañana' : 'Tarde'}</h5>${t.items.map(b => b.recreo ? `<div class="ph-rec">${b.i}–${b.f} recreo</div>` : `<div><span class="ph-c">${b.c}</span>${b.i}–${b.f}</div>`).join('')}</div>`).join('')}</div>`;
+  const ag = R.agenda.length ? `<ul class="ph-l">${R.agenda.map(x => `<li><b>${esc(x.hora || '—')}</b> ${esc(x.titulo)}${x.lugar ? ` <span class="muted">(${esc(x.lugar)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted sm">Nada programado.</p>';
+  document.body.insertAdjacentHTML('beforeend', `<div class="pop-ovl" data-a="cerrar-pop"><div class="pop" role="dialog" aria-modal="true" aria-label="Horarios del día">
+    <div class="mhead"><h2>Horarios · ${esc(L.DIAS[L.dow(fecha)] || '')} ${L.fechaCorta(fecha)}</h2><button class="ibtn" data-a="cerrar-pop" aria-label="Cerrar">${ic('x')}</button></div>
+    <div class="mbody">${R.sin ? `<div class="alert pink">${ic('alert')}<div><b>Sin clases:</b> ${esc(R.sin)}</div></div>` : ''}
+      <div class="ph-g"><div><h4>Clases por ciclo</h4>${ciclos}${sinC}<h4>Ya programado ese día</h4>${ag}</div><div><h4>Timbre</h4>${timbre}</div></div></div></div></div>`);
+}
+const cerrarPop = () => document.querySelectorAll('.pop-ovl').forEach(x => x.remove());
 /** Eliminar una actividad fija: desde una fecha en adelante (las semanas anteriores la conservan) o todas sus semanas. */
 function mFinMat(id, fecha) {
   const m = get('matriz', id); if (!m) return; const h = fecha || L.hoy();
@@ -1017,6 +1032,7 @@ const A = {
   'edit-cum': el => mCumple(el.dataset.id, el.dataset.f),
   pdf: () => { toast('Generando PDF…'); import('./pdf.js').then(m => m.pdfSemana(lunes())).then(n => toast('PDF descargado: ' + n, 'ok')).catch(e => toast(e.message || 'No se pudo generar el PDF', 'err')); },
   cerrar: cerrarModal, 'cerrar-ovl': (el, e) => { if (e.target === el) cerrarModal(); },
+  'ver-horarios': () => popHorarios(($('[data-form=ev] [name=fecha]') || {}).value || ui.fecha), 'cerrar-pop': (el, e) => { if (el.classList.contains('ibtn') || e.target === el) cerrarPop(); },
   fecha: el => { ui.fecha = L.addDias(ui.fecha, +el.dataset.n); if (Math.abs(+el.dataset.n) === 1) { const s = Math.sign(+el.dataset.n); while (L.dow(ui.fecha) > 5) ui.fecha = L.addDias(ui.fecha, s); } ui.sabDia = 0; },
   'fecha-hoy': () => { ui.fecha = L.proximoHabil(L.hoy()); ui.sabDia = 0; }, 'ir-dia': el => { cerrarModal(); ui.fecha = el.dataset.f; location.hash = '#hoy'; },
   'ir-aus': () => { if (irAus) { ui.fecha = L.proximoHabil(irAus); location.hash = '#hoy'; } },
@@ -1109,7 +1125,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('focusout', e => { if (pendFondo) setTimeout(() => pedir(true), 50); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.form; if (f === 'otro') A['ok-otro'](); else if (f) guardar(f); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarModal(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (document.querySelector('.pop-ovl')) return cerrarPop(); cerrarModal(); });
 initDrag((src, dst) => {
   const [k, id] = src.split(':'), d = dst.split(':');
   if (k === 'ev' && ed()) { const e = get('eventos', id); if (!e) return; if (d[0] === 'dia' && e.fecha !== d[1]) { put('eventos', { ...e, fecha: d[1] }); toast(`Movido al ${L.fechaCorta(d[1])}`, 'ok'); } else if (d[0] === 'sec') { const act = L.seccionDe(e), sec = L.barraDe(act) === d[2] ? act : d[2] === 'FUNCIONARIOS' ? 'UTP' : d[2]; if (e.fecha !== d[1] || sec !== act) { put('eventos', { ...e, fecha: d[1], seccion: sec, especial: '', area: '' }); toast(`Movido a ${L.DIAS[L.dow(d[1])].toLowerCase()} · ${L.SECCIONES[sec].toLowerCase()}`, 'ok'); } } }
