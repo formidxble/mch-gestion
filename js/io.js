@@ -239,7 +239,7 @@ function importarSemanal(X, wb) {
 // Una hoja por tabla, con las mismas columnas que la planilla de Google. Es el único archivo que hay que conservar.
 const ESQUEMA = {
   semanas: ['01_Semanas_Clases', ['id', 'inicio', 'fin', 'tipo', 'semestre', 'etiqueta']],
-  eventos: ['02_Eventos_Calendario', ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'detalle', 'cursos', 'espacio_id', 'origen']],
+  eventos: ['02_Eventos_Calendario', ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'detalle', 'cursos', 'espacio_id', 'origen', 'web']],
   ausencias: ['03_Ausencias_Reemplazos', ['id', 'fecha', 'hasta', 'func_id', 'nombre', 'tipo', 'jornada', 'nota', 'cobertura']],
   funcionarios: ['04_Funcionarios', ['id', 'nombre', 'estamento', 'departamento', 'cargo', 'jefatura', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'email', 'cubre_ciclos', 'ciclo']],
   espacios: ['05_Espacios_Edificios', ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado', 'reservable', 'orden', 'ubicacion']],

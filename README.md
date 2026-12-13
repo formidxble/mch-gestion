@@ -176,6 +176,10 @@ En `detalle`, las subsecciones se escriben `## E. Media` (una celda que empieza 
 - **Calendario:** marzo a diciembre; cada evento es independiente y se arrastra entre días. En celular: mantener pulsado y arrastrar.
 - **Horarios:** Ciclo → Curso, por docente/PIE, y sábana comparativa. Muestra alertas de eventos del curso y ausencias de la semana.
 - **Espacios:** por edificio, con capacidad, encargado, ocupación por bloque y aviso de choques al reservar.
+- **Página web del colegio:** en cada evento, *Publicar en la página web del colegio* marca la columna `web` de
+  `02_Eventos_Calendario` con `SI` (vacío o `NO` = no se publica). Un script aparte lee la base y lleva a la web las filas con
+  `web` = `SI` y `_del` vacío; puede usar `fecha`, `hora`, `titulo`, `detalle` (líneas «hora · curso · actividad · lugar»;
+  «== Título» abre una subsección) y `seccion`. Necesita el Apps Script republicado (columna nueva).
 - **Ajustes:** CRUD de funcionarios, cursos, espacios, matriz fija y semanas lectivas; cargar/descargar la base unificada.
   - *Funcionarios:* lista con nombre, estamento, departamento, ciclo, correo y licencia vigente; clic en un encabezado
     ordena (otro clic invierte, un tercero vuelve al orden por apellido). **Estamento** (`Docente`, `Asistente`, `Gestión`) y

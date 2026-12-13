@@ -804,7 +804,8 @@ function mEvento(id, pre) {
   modal(id ? 'Editar evento' : 'Nuevo evento', `<form class="form" data-form="ev" data-id="${esc(id || '')}" ${!id && pre && pre.origen ? `data-origen="${esc(pre.origen)}"` : ''}>${campos([
     { k: 'titulo', label: 'Actividad', req: 1, ph: 'Ej.: Ensayo SIMCE 4° básicos' }, { k: 'fecha', label: 'Fecha', type: 'date', req: 1, w: 'half' }, { k: 'hora', label: 'Horario', ph: '09:00-10:30 (vacío = sin hora)', w: 'half', max: 20 },
     { k: 'seccion', label: 'Sección', type: 'seg', options: SEC_OPC, hint: 'Información: plazos, feriados y cambios de horario (en rojo bajo la fecha). UTP, PIE, Colegio (convivencia, ACLE y dirección) y Externa son actividades con funcionarios; las externas van al final del día.' },
-    { k: 'mensual', label: '¿Aparece en el calendario mensual?', type: 'seg', options: [['SI', 'Sí, es un hito del mes'], ['NO', 'No, solo en la semana']] }], e)}
+    { k: 'mensual', label: '¿Aparece en el calendario mensual?', type: 'seg', options: [['SI', 'Sí, es un hito del mes'], ['NO', 'No, solo en la semana']] },
+    { k: 'web', label: 'Página web', type: 'check', texto: 'Publicar en la página web del colegio', hint: 'Marca la columna «web» de la base con SI; el script de la página web toma esas actividades.' }], e)}
     ${editorDet(e.detalle, e.seccion)}
     <div id="colis"></div></form>`,
     ed() ? pie(!!id, 'ev', id ? `<button class="btn" data-a="duplicar">Duplicar +7 días</button>` : '') : '', 'wide');

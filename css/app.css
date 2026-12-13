@@ -495,18 +495,17 @@ h4.cob-g.g-celeste { color: #0b5d75; }
 .top { border-radius: 0; top: 0; margin: -18px -22px 18px; padding: 10px 22px; box-shadow: 0 0 0 100vmax var(--navy), 0 6px 14px 100vmax rgba(32, 64, 112, .22); clip-path: inset(0 -100vmax -14px); }
 @media (max-width: 760px) { .top { margin: -10px -12px 12px; padding: 8px 12px; top: 0; } }
 
-/* Barra superior delgada con pestañas: la sección activa se «une» al fondo de la página */
-.top { align-items: stretch; min-height: 54px; padding: 6px 22px 0; box-shadow: 0 0 0 100vmax var(--navy); clip-path: inset(0 -100vmax); }
-.top .brand, .top .tools { align-self: center; margin-bottom: 6px; }
-.top .brand { padding: 3px 14px 3px 4px; gap: 8px; } .top .brand img { height: 32px; } .top .brand b { font-size: 17px; }
-.top .nav { align-self: flex-end; gap: 2px; }
-.top .nav .pill { border: 0; border-radius: 12px 12px 0 0; padding: 11px 20px 12px; min-height: 0; background: transparent; color: var(--sky); font-weight: 500; position: relative; }
+/* Barra superior delgada con pestañas de alto completo (de borde a borde, sin redondeo): la activa toma el color de la página */
+.top { align-items: stretch; min-height: 52px; padding: 0 22px; box-shadow: 0 0 0 100vmax var(--navy); clip-path: inset(0 -100vmax); }
+.top .brand, .top .tools { align-self: center; }
+.top .brand { background: transparent; padding: 0; gap: 10px; border-radius: 0; } .top .brand img { height: 32px; } .top .brand b { font-size: 18px; }
+.top .nav { align-self: stretch; gap: 0; }
+.top .nav .pill { display: flex; align-items: center; height: 100%; border: 0; border-radius: 0; padding: 0 22px; min-height: 0; background: transparent; color: var(--sky); font-weight: 500; }
 .top .nav .pill:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .top .nav .pill.on { background: var(--bg); color: var(--navy); font-weight: 650; }
-.top .nav .pill.on::before, .top .nav .pill.on::after { content: ''; position: absolute; bottom: 0; width: 12px; height: 12px; pointer-events: none; }
-.top .nav .pill.on::before { left: -12px; background: radial-gradient(circle at 0 0, transparent 12px, var(--bg) 12.5px); }
-.top .nav .pill.on::after { right: -12px; background: radial-gradient(circle at 100% 0, transparent 12px, var(--bg) 12.5px); }
-.top .ibtn, .top .sync { min-height: 36px; } .top .ibtn { width: 36px; height: 36px; }
-@media (max-width: 760px) { .top { min-height: 0; padding: 6px 12px; } .top .brand, .top .tools { margin-bottom: 0; } .top .brand img { height: 28px; } }
+.top .tools { gap: 8px; } .top .ibtn { width: 36px; height: 36px; min-height: 36px; }
+.top .sync { height: 36px; min-height: 36px; box-sizing: border-box; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .1); }
+@media (max-width: 1080px) { .top .sync { padding: 0 11px; } }
+@media (max-width: 760px) { .top { min-height: 48px; padding: 0 12px; } .top .brand img { height: 28px; } }
 /* Semana: todas las tarjetas igual que las del calendario — título en mayúscula arriba, debajo la hora/lugar y el detalle */
 .ev.evs .gl { cursor: inherit; }
