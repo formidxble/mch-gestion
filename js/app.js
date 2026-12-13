@@ -138,8 +138,7 @@ function vHoy() {
   const f = ui.fecha, r0 = L.resumenDia(f), w = L.semanaDe(f), sin = r0.afectados - r0.cubiertos, p = r0.afectados ? r0.cubiertos / r0.afectados : 1;
   // En «Ausencias y cobertura» solo quienes dejan clases ese día; los demás (asistentes, docentes sin horas lectivas ese día) van a «Actividades del día».
   const sinHoras = r0.aus.filter(a => !L.afectados({ ...a, jornada: 'AMBAS' }, f).length), r = { ...r0, aus: r0.aus.filter(a => !sinHoras.includes(a)) };
-  const hr = e => { const m = L.tmin((String(e.hora || '').match(/\d{1,2}:\d{2}/) || [''])[0]); return isNaN(m) ? -1 : m; };
-  const evs = r.eventos.slice().sort((a, b) => L.ordenSec(a) - L.ordenSec(b) || hr(a) - hr(b)); // información primero, externas al final; dentro, por hora
+  const evs = r.eventos.slice().sort((a, b) => L.ordenSec(a) - L.ordenSec(b) || L.horaInicio(a) - L.horaInicio(b)); // información primero, externas al final; dentro, por hora
   const evl = l => l.length ? l.map(e => evChip(e)).join('') : '<p class="muted sm">Sin actividades.</p>';
   return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? (n => `<button class="btn ${n ? 'pend-on' : ''}" data-a="pendientes">${ic(n ? 'alert' : 'check')} Acciones pendientes${n ? ` <i class="pend-n">${n}</i>` : ''}</button>`)(pendientes().length) + `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
     `<div class="grid3">
@@ -177,18 +176,28 @@ const lugEv = e => [...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)).
 const horaEnTitulo = e => !!e.hora && String(e.titulo).replace('.', ':').includes(String(e.hora).slice(0, 5)); // "11:40 Carta de amor": no repetir la hora
 // En la semana la primera línea muestra solo la hora propia del evento (nunca una deducida del detalle: cada curso tiene la suya).
 const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}" ${e.detalle ? `title="${esc(L.parseDetalle(e.detalle).map(i => i.sub !== undefined ? '— ' + i.sub : [i.hora, L.textoItem(i)].filter(Boolean).join(' ')).join('\n').slice(0, 400))}"` : ''}>${e.hora && !horaEnTitulo(e) ? `<span class="evh">${esc(String(e.hora).replace('-', '–'))}</span>` : ''}<b>${esc(e.titulo)}</b></div>`
-  : (() => { const d0 = L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora), h0 = String(e.hora || '').trim();
+  : (() => {
+    const hasDet = !!String(e.detalle || '').trim();
+    const d0 = hasDet ? L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora) : null, h0 = String(e.hora || '').trim();
     // Sin hora aparte si el detalle ya parte con esa misma hora («19:00 Enseñanza Media»).
-    const hr = h0 && !horaEnTitulo(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? h0.replace('-', '–') : '', extra = !e.detalle ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : '';
-    // Igual que las tarjetas del calendario: título en mayúscula arriba y, debajo, la hora (con curso o lugar) y el detalle.
-    return `<div class="ev grp evs k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${hr || extra ? `<div class="gl">${hr ? `<b>${esc(hr)}</b>` : ''}${extra ? `${hr ? ' ' : ''}<span class="lug">${hr ? `(${esc(extra)})` : esc(extra)}</span>` : ''}</div>` : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`; })();
+    const hr = h0 && !horaEnTitulo(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? h0.replace('-', '–') : '';
+    const extra = !hasDet ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : '';
+    // Igual que las tarjetas del calendario: título en mayúscula arriba y, debajo, la hora (con curso o lugar si no hay detalle) y el detalle.
+    return `<div class="ev grp evs k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${hr || extra ? `<div class="gl">${hr ? `<b>${esc(hr)}</b>` : ''}${extra ? `${hr ? ' ' : ''}<span class="lug">${hr ? `(${esc(extra)})` : esc(extra)}</span>` : ''}</div>` : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
+  })();
 // Burbuja que agrupa varias líneas de un mismo tipo en un día (notas, cumpleaños, reforzamiento, talleres, reuniones, externas).
 const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}">${titulo ? `<b class="gt">${titulo}</b>` : ''}${lineas.join('')}</div>` : '';
 const linEv = e => `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${detalleHTML(e.detalle)}</div>`;
 // Reunión de un día con su propio título; si no trae horario ni líneas, muestra el horario y la sala de la reunión fija que cambia.
-const burbujaReu = ({ e, fija }, k) => { const lug = lugEv(e), hr = e.hora && !horaEnTitulo(e) ? String(e.hora).replace('-', '–') : '';
-  const base = hr || lug ? `<div class="gl"><b>${esc(hr)}</b>${lug ? ` <span class="lug">(${esc(lug)})</span>` : ''}</div>` : !e.detalle && fija ? `<div class="gl"><b>${fija.ini}–${fija.fin}</b>${fija.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(fija.sala_id))})</span>` : ''}</div>` : '';
-  return `<div class="ev grp k-${k} reu" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${base}${detalleHTML(e.detalle)}</div>`; };
+const burbujaReu = ({ e, fija }, k) => {
+  const hasDet = !!String(e.detalle || '').trim();
+  const d0 = hasDet ? L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora) : null, h0 = String(e.hora || '').trim();
+  const hr = h0 && !horaEnTitulo(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? h0.replace('-', '–') : '';
+  const lug = !hasDet ? lugEv(e) : '';
+  const base = hr || lug ? `<div class="gl">${hr ? `<b>${esc(hr)}</b>` : ''}${lug ? `${hr ? ' ' : ''}<span class="lug">(${esc(lug)})</span>` : ''}</div>`
+    : !hasDet && fija ? `<div class="gl"><b>${fija.ini}–${fija.fin}</b>${fija.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(fija.sala_id))})</span>` : ''}</div>` : '';
+  return `<div class="ev grp k-${k} reu" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${base}${detalleHTML(e.detalle)}</div>`;
+};
 // Reunión fija dentro de su burbuja: al tocarla se elige cambiarla solo ese día o en todas las semanas.
 const linFija = (m, f) => `<div class="gl" ${ed() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(L.tituloFija(m))}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
 const linMat = (m, quita, f) => `<div class="gl" ${adm() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(quita ? m.titulo.replace(quita, '') : m.titulo)}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
@@ -308,7 +317,7 @@ function boletin(l) {
   const dias = [0, 1, 2, 3, 4].map(i => L.addDias(l, i)), cum = L.cumplesEntre(l, L.addDias(l, 6));
   const curEv = e => String(e.cursos || '').split(',').map(x => x.trim()).filter(Boolean).map(L.nombreCurso).join(', ');
   const lugEv = e => [...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)).filter(Boolean))].join(', ');
-  const ev = (e, pre) => [`   ${pre} ${e.hora ? e.hora + ' ' : ''}${e.titulo}${!e.detalle && curEv(e) ? ' (' + curEv(e) + ')' : ''}${!e.detalle && lugEv(e) ? ' — ' + lugEv(e) : ''}`, ...lineasDet(e.detalle, '       ')];
+  const ev = (e, pre) => { const sinDet = !String(e.detalle || '').trim(); return [`   ${pre} ${e.hora ? e.hora + ' ' : ''}${e.titulo}${sinDet && curEv(e) ? ' (' + curEv(e) + ')' : ''}${sinDet && lugEv(e) ? ' — ' + lugEv(e) : ''}`, ...lineasDet(e.detalle, '       ')]; };
   const mat = (t, ms) => ms.length ? [`   • ${t}:`, ...ms.map(m => `       ${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`)] : [];
   for (const [barra, nombre] of [['INFO', 'INFORMACIÓN'], ['ESTUDIANTES', 'ACTIVIDADES ESTUDIANTES'], ['FUNCIONARIOS', 'ACTIVIDADES FUNCIONARIOS'], ['TALLERES', 'TALLERES Y REFORZAMIENTOS']]) {
     ln.push(nombre);
@@ -321,7 +330,10 @@ function boletin(l) {
       else if (barra === 'TALLERES') { const rut = L.rutinaDe(f, { REFORZAMIENTO: 1, TALLER_ACLE: 1 });
         b.push(...mat('Reforzamiento', rut.filter(m => m.categoria === 'REFORZAMIENTO')), ...mat('Talleres extraescolares', rut.filter(m => m.categoria === 'TALLER_ACLE')));
       } else {
-        ['UTP', 'PIE', 'COLEGIO'].flatMap(de).forEach(e => b.push(...ev(e, '•'))); const reu = L.reunionesDia(f, evs).fijas; for (const [t, nombre] of L.ORDEN_REU) b.push(...mat(nombre, reu.filter(m => L.tipoReunion(m) === t)));
+        for (const bl of L.bloquesFuncionarios(f, evs)) {
+          if (bl.kind === 'fijas') b.push(...mat(bl.nombre, bl.items));
+          else b.push(...ev(bl.e, '•'));
+        }
         const x = de('EXTERNA'); if (x.length) { b.push('   • Externas:'); x.forEach(e => b.push(...ev(e, '  -'))); }
       }
       if (b.length) ln.push(`  ${L.DIAS[i + 1].toUpperCase()} ${L.fechaCorta(f)}`, ...b);
@@ -353,13 +365,11 @@ function celdaSemana(f, i, barra, E, dups, cum) {
     const ref = barra === 'REF', rut = L.rutinaDe(f, ref ? { REFORZAMIENTO: 1 } : { TALLER_ACLE: 1 });
     h += ref ? grupo('ref', 'Reforzamiento', rut.map(m => linMat(m, /^reforzamiento\s+/i, f))) : grupo('tal', 'Talleres extraescolares', rut.map(m => linMat(m, /^taller(?:es)?\s+(de\s+)?/i, f)));
   } else {
-    const R = L.reunionesDia(f, evs);
-    h += chips(R.otros);                                                                                       // 1. UTP (amarillo), PIE (rosado), colegio (verde), por hora
-    // 2. reuniones: la del calendario (o la cambiada solo este día) es su propia burbuja con su título y sus líneas; la fija que cambia no se repite
-    for (const [t, nombre] of L.ORDEN_REU) {
-      const k = t === 'PIE' ? 'pie' : 'func', propias = R.reu.filter(x => x.tipo === t);
-      h += E ? chips(propias.map(x => x.e)) : propias.map(x => burbujaReu(x, kEv(x.e))).join('');
-      h += grupo(k, nombre, R.fijas.filter(m => L.tipoReunion(m) === t).map(m => linFija(m, f)));
+    // 1 y 2. UTP, PIE, Colegio, reuniones del día y reuniones fijas: ordenados cronológicamente por hora de inicio
+    for (const b of L.bloquesFuncionarios(f, evs)) {
+      if (b.kind === 'otro') h += evChip(b.e, E, dups.has(b.e.id));
+      else if (b.kind === 'reu') h += E ? evChip(b.e, E, dups.has(b.e.id)) : burbujaReu(b, kEv(b.e));
+      else h += grupo(b.tipo === 'PIE' ? 'pie' : 'func', b.nombre, b.items.map(m => linFija(m, f)));
     }
     const ext = de('EXTERNA'); h += E ? chips(ext) : grupo('ext', 'Externas', ext.map(linEv));                     // 3. externas (gris), siempre al final del día
   }
@@ -421,7 +431,7 @@ function vCal() {
   let d = L.lunesDe(`${ui.mes}-01`), g = L.DIAS.slice(1).map(x => `<div class="cal-h">${x.slice(0, 3)}</div>`).join('');
   do {
     for (let i = 0; i < 7; i++, d = L.addDias(d, 1)) {
-      const en = L.pd(d).getUTCMonth() === m, w = i === 0 && sems[d], list = L.eventosDe(d).filter(e => L.enMensual(e) && (!ui.secMes || L.seccionDe(e) === ui.secMes)).sort((a, b) => L.ordenSec(a) - L.ordenSec(b)), rut = ui.rutMes && en && !ui.secMes ? (q => L.rutinaDe(d, { TALLER_ACLE: 1, REFORZAMIENTO: 1, REUNION_FIJA: 1 }).filter(m => m.categoria !== 'REUNION_FIJA' || q.has(m.id)))(new Set(L.reunionesDia(d).fijas.map(m => m.id))) : [];
+      const en = L.pd(d).getUTCMonth() === m, w = i === 0 && sems[d], list = L.eventosDe(d).filter(e => L.enMensual(e) && (!ui.secMes || L.seccionDe(e) === ui.secMes)).sort((a, b) => L.ordenSec(a) - L.ordenSec(b) || L.horaInicio(a) - L.horaInicio(b)), rut = ui.rutMes && en && !ui.secMes ? (q => L.rutinaDe(d, { TALLER_ACLE: 1, REFORZAMIENTO: 1, REUNION_FIJA: 1 }).filter(m => m.categoria !== 'REUNION_FIJA' || q.has(m.id)))(new Set(L.reunionesDia(d).fijas.map(m => m.id))) : [];
       g += `<div class="cal-d ${en ? '' : 'out'} ${d === L.hoy() ? 'today' : ''} ${i > 4 ? 'we' : ''} ${en && !list.length && !rut.length ? 'vac' : ''}" data-drop="dia:${d}" data-a="nuevo-ev" data-f="${d}" data-m="SI"><div class="cal-n"><span>${L.pd(d).getUTCDate()}<em> ${L.DIAS[i + 1]}</em></span>${w ? `<i class="tag ${w.num ? 'blue' : 'gray'}">${w.num ? 'S' + w.num : 'Receso'}</i>` : ''}</div>${list.map(e => evChip(e, false, false, true)).join('')}${rut.length ? `<div class="rutbox"><span class="rutlbl">Rutina</span>${rut.map(m => rutChip(m, d)).join('')}</div>` : ''}</div>`;
     }
   } while (L.pd(d).getUTCMonth() === m);

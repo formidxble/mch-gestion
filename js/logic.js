@@ -386,10 +386,34 @@ export function resumenDia(fecha) {
 }
 
 // ---------- eventos ----------
+/** Minuto de inicio del evento para ordenarlo por hora (`e.hora`, o la menor hora de `e.detalle`, o una hora al inicio del título); -1 si no tiene horario. */
+export function horaInicio(e) {
+  if (!e) return -1;
+  const deTexto = s => {
+    const m = /(\d{1,2})[:.](\d{2})/.exec(String(s || ''));
+    if (!m) return NaN;
+    const h = +m[1], mi = +m[2];
+    return h <= 23 && mi <= 59 ? h * 60 + mi : NaN;
+  };
+  const h0 = deTexto(e.hora);
+  if (!isNaN(h0)) return h0;
+  if (e.detalle) {
+    let min = Infinity;
+    for (const i of parseDetalle(e.detalle)) {
+      if (i.sub !== undefined || !i.hora) continue;
+      const m = deTexto(i.hora);
+      if (!isNaN(m) && m < min) min = m;
+    }
+    if (min < Infinity) return min;
+  }
+  const ht = /^(\d{1,2})[:.](\d{2})\b/.exec(String(e.titulo || '').trim());
+  if (ht && +ht[1] <= 23 && +ht[2] <= 59) return +ht[1] * 60 + +ht[2];
+  return -1;
+}
 export function eventosDe(fecha) {
-  // primero las actividades sin horario, luego por hora de inicio
-  const t = e => e.hora ? tmin(e.hora) : -1, o = { MANANA: 0, AMBAS: 1, TARDE: 2 };
-  return all('eventos').filter(e => e.fecha === fecha).sort((a, b) => (t(a) - t(b)) || (o[jornadaEv(a)] - o[jornadaEv(b)]) || String(a.titulo).localeCompare(String(b.titulo)));
+  // primero las actividades sin horario, luego por hora de inicio (propia o del detalle)
+  const o = { MANANA: 0, AMBAS: 1, TARDE: 2 };
+  return all('eventos').filter(e => e.fecha === fecha).sort((a, b) => (horaInicio(a) - horaInicio(b)) || (o[jornadaEv(a)] - o[jornadaEv(b)]) || String(a.titulo).localeCompare(String(b.titulo)));
 }
 const RE_ROM = /\b(iv|iii|ii|i)(?=\s*°?\s*medio)/g;
 const ROM_NUM = { i: 1, ii: 2, iii: 3, iv: 4 };
@@ -792,6 +816,24 @@ export function reunionesDia(fecha, evs) {
     cambia.forEach(m => quitadas.add(m.id)); reu.push({ e, tipo, fija: cambia[0] || null });
   }
   return { otros, reu, fijas: fijas.filter(m => !quitadas.has(m.id)) };
+}
+/** Bloques de la franja «Actividades funcionarios» de un día, ordenados por hora de inicio (sin horario primero). */
+export function bloquesFuncionarios(fecha, evs) {
+  const R = reunionesDia(fecha, evs), items = [];
+  const tFija = m => { const v = tmin(m.ini); return isNaN(v) ? -1 : v; };
+  for (const e of R.otros) items.push({ kind: 'otro', t: horaInicio(e), ord: 0, e });
+  ORDEN_REU.forEach(([tipo, nombre], idx) => {
+    for (const x of R.reu.filter(r => r.tipo === tipo)) {
+      const te = horaInicio(x.e), t = te >= 0 ? te : (x.fija ? tFija(x.fija) : -1);
+      items.push({ kind: 'reu', t, ord: 10 + idx, ...x });
+    }
+    const fs = R.fijas.filter(m => tipoReunion(m) === tipo);
+    if (fs.length) {
+      const ts = fs.map(tFija).filter(v => v >= 0);
+      items.push({ kind: 'fijas', t: ts.length ? Math.min(...ts) : -1, ord: 20 + idx, tipo, nombre, items: fs });
+    }
+  });
+  return items.sort((a, b) => (a.t - b.t) || (a.ord - b.ord));
 }
 const QUITA_REU = { CONSEJO: /^consejo\s+de\s+profesores\s*[-–:]?\s*/i, LINEAL: /^reuni[oó]n\s+lineal\s*[-–:]?\s*/i, DEPTO: /^reuni[oó]n\s+(de\s+)?(departamento|depto\.?)\s+/i, PIE: /^trabajo colaborativo pie\s*[-–:]?\s*/i };
 /** Título de una reunión fija dentro de su burbuja, sin repetir el nombre de la burbuja («Consejo de Profesores 2° Ciclo» → «2° Ciclo»). */
