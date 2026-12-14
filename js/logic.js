@@ -21,11 +21,37 @@ export const TIPOS = {
   APOD: { n: 'Atención de apoderados', k: 'amber' }, ACLE: { n: 'Taller ACLE', k: 'amber' }
 };
 export const AUS_TIPOS = {
-  LICENCIA: 'Licencia médica', ADMINISTRATIVO: 'Día administrativo', ADMIN_MEDIO: '½ día administrativo',
+  ADMINISTRATIVO: 'Día administrativo', LICENCIA: 'Licencia médica', ADMIN_MEDIO: '½ día administrativo',
   SALIDA_CAMPEONATO: 'Salida pedagógica / Campeonato / Ensayo', CAPACITACION: 'Capacitación', PERMISO: 'Otro permiso'
 };
 export const AREAS = { UTP: 'blue', PIE: 'violet', Convivencia: 'green', Direccion: 'pink', ACLE: 'amber' };
-export const CICLOS = ['Ed. Parvularia', '1° Ciclo Básico', '2° Ciclo Básico', 'Enseñanza Media'];
+export const CICLOS = ['E-Parvularia', 'Primer-Ciclo', 'Segundo-Ciclo', 'E-Media'];
+export function normCiclo(s) {
+  const k = norm(s); if (!k) return '';
+  const exact = CICLOS.find(c => norm(c) === k); if (exact) return exact;
+  if (/parvul|nt[12]|pre\s*k|kinder/.test(k)) return 'E-Parvularia';
+  if (/^(1|primer)\b|1°\s*ciclo/.test(k)) return 'Primer-Ciclo';
+  if (/^(2|segundo)\b|2°\s*ciclo/.test(k)) return 'Segundo-Ciclo';
+  if (/media|\be[.\-\s]*m\b/.test(k)) return 'E-Media';
+  return '';
+}
+export const ciclosLista = v => [...new Set(String(v || '').split(',').map(normCiclo).filter(Boolean))].sort((a, b) => CICLOS.indexOf(a) - CICLOS.indexOf(b));
+export const cicloCurso = c => normCiclo(c && c.ciclo) || (c && c.ciclo) || '';
+export function nombreCurso(c) {
+  const s = String(c || '').trim(); if (!s) return '';
+  const k = norm(s), pk = /^(pre\s*kinder|kinder)(?:\s+([a-d]))?$/.exec(k);
+  if (pk) return (pk[1].startsWith('pre') ? 'Pre Kínder' : 'Kínder') + (pk[2] ? ' ' + pk[2].toUpperCase() : '');
+  const mb = /^(\d)\s*°\s*(medio|basico)(?:\s+([a-d]))?$/.exec(k);
+  if (mb) return `${mb[1]}º ${mb[2] === 'medio' ? 'Medio' : 'Básico'}${mb[3] ? ' ' + mb[3].toUpperCase() : ''}`;
+  return s;
+}
+export function cursoCorto(c) {
+  const k = norm(c), m = /^(\d)° ?(medio|basico)? ?([a-d])?$/.exec(k);
+  if (m) return `${m[1]}º${m[2] === 'medio' ? 'M' : ''}${(m[3] || '').toUpperCase()}`;
+  const p = /^(pre ?kinder|kinder) ?([a-d])?$/.exec(k);
+  if (p) return (p[1].startsWith('pre') ? 'PK' : 'K') + (p[2] || '').toUpperCase();
+  return String(c || '');
+}
 export const EDIFICIOS = {
   ED_MATRIZ: 'Edificio Matriz', ED_CICLO_MENOR: 'Edificio Ciclo Menor y Párvulo',
   ED_PIE: 'Aulas de Recursos PIE y Especialidades', ED_COMUNES: 'Espacios Deportivos, CRA y Gestión'
@@ -160,10 +186,20 @@ export function tramos(a, fecha) {
 export const espaciosReservables = () => all('espacios').filter(e => e.reservable === 'SI').sort(porOrdenEsp);
 /** Orden de los espacios: el que define UTP (columna `orden`, p. ej. el recorrido por el edificio) y luego por nombre. */
 export const porOrdenEsp = (a, b) => ((a.orden === '' || a.orden == null ? 1e4 : +a.orden) - (b.orden === '' || b.orden == null ? 1e4 : +b.orden)) || String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true });
+/** Sala real del bloque: la explícita o la sala base del curso para clases y co-docencia. */
+export function salaDeBloque(b) {
+  if (!b) return '';
+  if (b.sala_id) return b.sala_id;
+  if ((b.tipo === 'CLASE' || b.tipo === 'CODOC') && b.curso_id) return (get('cursos', b.curso_id) || {}).sala_id || '';
+  return '';
+}
+export const encargadoDe = s => (s && (s.encargado_id || s.encargado)) || '';
+export const respDe = x => (x && (x.responsable_id || x.responsable)) || '';
+
 /** Lo que ocupa un espacio en una fecha: clases con ese espacio, actividades permanentes, reservas y eventos con hora. [{ a, b, txt, tipo }] */
 export function ocupacionEspacio(espacio, fecha, opt = {}) {
   const out = [], d = dow(fecha); if (d > 5) return out;
-  for (const b of all('bloques')) if (b.sala_id === espacio && +b.dia === d && b.tipo === 'CLASE' && !cursoSinClases(b.curso_id, fecha, b.ini, b.fin)) out.push({ a: tmin(b.ini), b: tmin(b.fin), txt: `Clase ${b.curso_id || ''}`.trim(), tipo: 'clase' });
+  for (const b of all('bloques')) if (salaDeBloque(b) === espacio && +b.dia === d && b.tipo === 'CLASE' && !cursoSinClases(b.curso_id, fecha, b.ini, b.fin)) out.push({ a: tmin(b.ini), b: tmin(b.fin), txt: `Clase ${nombreCurso(b.curso_id) || ''}`.trim(), tipo: 'clase' });
   for (const m of rutinaDe(fecha)) if (m.sala_id === espacio) out.push({ a: tmin(m.ini), b: tmin(m.fin), txt: m.titulo, tipo: 'fijo' });
   for (const r of all('reservas')) if (r.fecha === fecha && r.espacio_id === espacio && r.id !== opt.excluir) out.push({ a: tmin(r.ini), b: tmin(r.fin), txt: `Reservado: ${r.curso_id || r.grupo || ''} ${r.actividad || r.asignatura || ''}`.replace(/\s+/g, ' ').trim(), tipo: 'reserva', mia: r.func_id && r.func_id === opt.yo, id: r.id });
   for (const e of eventosDe(fecha)) for (const u of usosEspacio(e)) if (u.id === espacio && u.t) out.push({ a: u.a, b: u.b, txt: e.titulo, tipo: 'evento' });
@@ -190,7 +226,7 @@ export function usosDe(fecha, A, B, opt = {}) {
   const out = [], d = dow(fecha);
   for (const a of ausenciasDe(fecha)) { if (a.id === opt.excluirAus) continue;
     for (const x of afectados(a, fecha)) if (x.cubre && tmin(x.b.ini) < B && tmin(x.b.fin) > A) out.push({ id: idPersona(x.cubre), k: `Ya cubre a ${nombreCorto(a.func_id || a.nombre)} en ${unidadBloque(x.b) || 'otro curso'}`, a: tmin(x.b.ini), b: tmin(x.b.fin) }); }
-  for (const m of rutinaDe(fecha)) if (m.participantes_ids && tmin(m.ini) < B && tmin(m.fin) > A) for (const pid of String(m.participantes_ids).split(',')) out.push({ id: pid.trim(), k: m.titulo, a: tmin(m.ini), b: tmin(m.fin) });
+  for (const m of rutinaDe(fecha)) if (m.participantes_ids && tmin(m.ini) < B && tmin(m.fin) > A) for (const pid of String(m.participantes_ids).split(',')) if (pid.trim()) out.push({ id: pid.trim(), k: m.titulo, a: tmin(m.ini), b: tmin(m.fin) });
   for (const r of all('reservas')) if (r.fecha === fecha && r.func_id && tmin(r.ini) < B && tmin(r.fin) > A) out.push({ id: r.func_id, k: `Reserva: ${r.actividad || r.asignatura || 'espacio'} ${r.curso_id || r.grupo || ''}`.replace(/\s+/g, ' ').trim(), a: tmin(r.ini), b: tmin(r.fin) });
   return out;
 }
@@ -236,23 +272,28 @@ export const GRUPOS = {
 };
 export const ORDEN_G = { PIE_CURSO: 0, PIE_AR: 1, CONV: 2, DOC: 3, OTRO: 4 };
 export const esPIE = f => /pie/i.test(f.estamento || '') || /pie/i.test(f.departamento || '') || /\bpie\b/i.test(f.cargo || '');
+export const esProfPIE = f => !!(f && /educadora diferencial|profesor.*diferencial|docente.*pie/i.test(f.cargo || ''));
 // Estamentos y ciclos de un funcionario: se guardan separados por coma («Docente,Gestión»); una persona puede tener varios.
 export const ESTAMENTOS = ['Docente', 'Asistente', 'Gestión'];
-export const CICLOS_FUNC = ['Primer Ciclo', 'Segundo Ciclo', 'E.Media'];
+export const CICLOS_FUNC = CICLOS;
 const unEst = x => /docente/i.test(x) ? 'Docente' : /pie|asist/i.test(x) ? 'Asistente' : /gesti/i.test(x) ? 'Gestión' : '';
 export const estamentos = f => [...new Set(String((f && f.estamento) || '').split(',').map(unEst).filter(Boolean))].sort((a, b) => ESTAMENTOS.indexOf(a) - ESTAMENTOS.indexOf(b));
 export const tieneEst = (f, e) => estamentos(f).includes(e);
-export const ciclosFunc = f => String((f && f.ciclo) || '').split(',').map(x => x.trim()).filter(x => CICLOS_FUNC.includes(x)).sort((a, b) => CICLOS_FUNC.indexOf(a) - CICLOS_FUNC.indexOf(b));
+export const ciclosFunc = f => ciclosLista(f && f.ciclo);
+export const cubreCiclos = f => ciclosLista(f && f.cubre_ciclos);
 /** Licencia médica vigente en la fecha (o null). */
 export const licenciaDe = (fid, fecha) => all('ausencias').find(a => a.func_id === fid && a.tipo === 'LICENCIA' && ausActiva(a, fecha)) || null;
-/** Equipo PIE de un curso: lo anotado en Cursos más quienes tienen en su horario (CODOC o aula de recursos) a ese curso.
- * Así nadie queda fuera de la ficha por no estar anotado a mano (p. ej. profesoras que acompañan electivos). */
+export const profPieDe = c => (c && c.profesor_pie_id && get('funcionarios', c.profesor_pie_id)) ? c.profesor_pie_id : '';
+export const cursosProfPieDe = fid => fid ? all('cursos').filter(c => c.profesor_pie_id === fid).sort((a, b) => a.orden - b.orden) : [];
+/** Equipo PIE de un curso: profesor/a PIE titular, resto del equipo anotado en Cursos y quienes tienen bloques CODOC/AULAREC. */
 export function equipoCurso(c) {
   const ids = [], add = x => { const q = idPersona(x); if (q && !ids.includes(q)) ids.push(q); };
-  String(c.equipo_pie_ids || '').split(',').forEach(x => x.trim() && add(x.trim()));
-  for (const b of all('bloques')) if (b.curso_id === c.id && !electivoDe(b) && (b.tipo === 'CODOC' || b.tipo === 'AULAREC') && b.func_id) { const f = get('funcionarios', b.func_id); if (f && esPIE(f)) add(b.func_id); }
+  if (c && c.profesor_pie_id) add(c.profesor_pie_id);
+  String((c && c.equipo_pie_ids) || '').split(',').forEach(x => x.trim() && add(x.trim()));
+  if (c && c.id) for (const b of all('bloques')) if (b.curso_id === c.id && !electivoDe(b) && (b.tipo === 'CODOC' || b.tipo === 'AULAREC') && b.func_id) { const f = get('funcionarios', b.func_id); if (f && esPIE(f)) add(b.func_id); }
   return ids;
 }
+export const restoEquipoPie = c => equipoCurso(c).filter(id => id !== (c && c.profesor_pie_id));
 /** Electivos de 3° y 4° medio: los cursos se desarman y el PIE acompaña al electivo completo, no a un curso.
  * El docente y el PIE de un electivo comparten la unidad «E<n>·<nombre>» (detalle «… Electivo 1 · Física»). */
 export const electivoDe = b => { const m = /electivo\s*(\d)\s*·\s*(.+?)\s*$/i.exec(String(b.detalle || '')); return m ? 'E' + m[1] + '·' + m[2].trim() : ''; };
@@ -274,8 +315,8 @@ export function electivosEn(dia, ini, fin) {
 }
 /** Qué tiene cada curso del ciclo en ese tramo: [{ curso, clases: [{ materia, docentes: [func_id], pie: [func_id], electivo }] }] */
 export function cicloEn(ciclo, dia, ini, fin) {
-  const A = tmin(ini), B = tmin(fin);
-  return all('cursos').filter(c => c.ciclo === ciclo).sort((a, b) => a.orden - b.orden).map(c => {
+  const A = tmin(ini), B = tmin(fin), cObj = normCiclo(ciclo) || ciclo;
+  return all('cursos').filter(c => cicloCurso(c) === cObj).sort((a, b) => a.orden - b.orden).map(c => {
     const bs = all('bloques').filter(b => b.curso_id === c.id && +b.dia === +dia && tmin(b.ini) < B && tmin(b.fin) > A), clases = [];
     for (const b of bs.filter(b => b.tipo === 'CLASE')) {
       if (esMarcaElectivo(b)) { if (!clases.some(x => x.electivo)) clases.push({ materia: String(b.detalle).trim(), docentes: [], pie: [], electivo: 1 }); continue; }
@@ -297,7 +338,8 @@ export function candidatos(fecha, ini, fin, curso) {
   for (const u of usosDe(fecha, A, B)) ocupados.add(u.id);
   const por = {}, equipo = new Set(), ensena = new Set(), liberado = new Set();
   const esEl = esUnidadElectivo(curso), uni = b => esEl ? electivoDe(b) === curso : (b.curso_id === curso && !electivoDe(b));
-  const c0 = curso && !esEl ? get('cursos', curso) : null; if (c0) for (const x of equipoCurso(c0)) equipo.add(x); // PIE del curso (o del electivo)
+  const c0 = curso && !esEl ? get('cursos', curso) : null, profPieId = c0 ? (c0.profesor_pie_id || '') : '';
+  if (c0) for (const x of equipoCurso(c0)) equipo.add(x); // PIE del curso (o del electivo)
   for (const b of all('bloques')) {
     if (curso && uni(b) && (b.tipo === 'CODOC' || b.tipo === 'AULAREC')) equipo.add(b.func_id);
     if (curso && b.tipo === 'CLASE' && (esEl ? electivoDe(b) === curso : b.curso_id === curso)) ensena.add(b.func_id); // le hace clases a ese curso (punto verde)
@@ -323,15 +365,15 @@ export function candidatos(fecha, ini, fin, curso) {
     else if (!pie && liberado.has(id) && !otro.length) g = 'DOC';
     else if (pie && !otro.length && bs.some(b => b.tipo === 'AULAREC')) g = 'OTRO';
     if (!g) continue;
-    out.push({ id, nombre: f.nombre, grupo: g, tipo: liberado.has(id) ? 'LIBERADO' : bs.some(b => b.tipo === 'NOLECT') ? 'NOLECT' : 'AULAREC', liberado: liberado.has(id) && !pie ? 1 : 0, pieCurso: g === 'DOC' && pie ? 1 : 0, donde, ensena: ensena.has(id), n: cnt[f.id] || 0 });
+    out.push({ id, nombre: nombreCompleto(f), grupo: g, tipo: liberado.has(id) ? 'LIBERADO' : bs.some(b => b.tipo === 'NOLECT') ? 'NOLECT' : 'AULAREC', liberado: liberado.has(id) && !pie ? 1 : 0, pieCurso: g === 'DOC' && pie ? 1 : 0, esProfPie: (!!profPieId && id === profPieId) ? 1 : 0, donde, ensena: ensena.has(id), n: cnt[f.id] || 0 });
   }
   // equipo de convivencia / orientación: disponible para tomar cursos de los ciclos indicados (columna cubre_ciclos)
-  const ciclo = esEl ? 'Enseñanza Media' : curso ? ((get('cursos', curso) || {}).ciclo || '') : '';
+  const ciclo = esEl ? 'E-Media' : curso ? cicloCurso(get('cursos', curso)) : '';
   if (ciclo) for (const f of all('funcionarios')) {
     if (!f.cubre_ciclos || por[f.id] || fuera.has(f.id) || ocupados.has(f.id) || out.some(x => x.id === f.id)) continue;
-    if (String(f.cubre_ciclos).split(',').map(x => x.trim()).includes(ciclo)) out.push({ id: f.id, nombre: f.nombre, grupo: 'CONV', tipo: 'CONV', ensena: false, n: cnt[f.id] || 0 });
+    if (cubreCiclos(f).includes(ciclo)) out.push({ id: f.id, nombre: nombreCompleto(f), grupo: 'CONV', tipo: 'CONV', ensena: false, esProfPie: 0, n: cnt[f.id] || 0 });
   }
-  return out.sort((x, y) => ORDEN_G[x.grupo] - ORDEN_G[y.grupo] || x.n - y.n || porApellido(x.nombre, y.nombre));
+  return out.sort((x, y) => ORDEN_G[x.grupo] - ORDEN_G[y.grupo] || (y.esProfPie - x.esProfPie) || x.n - y.n || porApellido(x.id, y.id));
 }
 /** Modo de reemplazo de un período: '' (por curso o por día), 'contratado' (una persona todo el período) o 'sin-reemplazo'. */
 export const modoReemp = a => cob(a)['*|modo'] || '';
@@ -344,15 +386,68 @@ export function resumenDia(fecha) {
 }
 
 // ---------- eventos ----------
+/** Minuto de inicio del evento para ordenarlo por hora (`e.hora`, o la menor hora de `e.detalle`, o una hora al inicio del título); -1 si no tiene horario. */
+export function horaInicio(e) {
+  if (!e) return -1;
+  const deTexto = s => {
+    const m = /(\d{1,2})[:.](\d{2})/.exec(String(s || ''));
+    if (!m) return NaN;
+    const h = +m[1], mi = +m[2];
+    return h <= 23 && mi <= 59 ? h * 60 + mi : NaN;
+  };
+  const h0 = deTexto(e.hora);
+  if (!isNaN(h0)) return h0;
+  if (e.detalle) {
+    let min = Infinity;
+    for (const i of parseDetalle(e.detalle)) {
+      if (i.sub !== undefined || !i.hora) continue;
+      const m = deTexto(i.hora);
+      if (!isNaN(m) && m < min) min = m;
+    }
+    if (min < Infinity) return min;
+  }
+  const ht = /^(\d{1,2})[:.](\d{2})\b/.exec(String(e.titulo || '').trim());
+  if (ht && +ht[1] <= 23 && +ht[2] <= 59) return +ht[1] * 60 + +ht[2];
+  return -1;
+}
 export function eventosDe(fecha) {
-  // primero las actividades sin horario, luego por hora de inicio
-  const t = e => e.hora ? tmin(e.hora) : -1, o = { MANANA: 0, AMBAS: 1, TARDE: 2 };
-  return all('eventos').filter(e => e.fecha === fecha).sort((a, b) => (t(a) - t(b)) || (o[jornadaEv(a)] - o[jornadaEv(b)]) || String(a.titulo).localeCompare(String(b.titulo)));
+  // primero las actividades sin horario, luego por hora de inicio (propia o del detalle)
+  const o = { MANANA: 0, AMBAS: 1, TARDE: 2 };
+  return all('eventos').filter(e => e.fecha === fecha).sort((a, b) => (horaInicio(a) - horaInicio(b)) || (o[jornadaEv(a)] - o[jornadaEv(b)]) || String(a.titulo).localeCompare(String(b.titulo)));
+}
+const RE_ROM = /\b(iv|iii|ii|i)(?=\s*°?\s*medio)/g;
+const ROM_NUM = { i: 1, ii: 2, iii: 3, iv: 4 };
+const CICLO_ALIAS = {
+  'E-Parvularia': /\b(e[.\-\s]*parvularia|ed(?:ucacion)?\s*parvularia|parvulos?|pre\s*basica)\b/,
+  'Primer-Ciclo': /\b(primer[-\s]*ciclo|1°\s*ciclo(?:\s*basico)?|1°\s*y\s*2°\s*ciclos?)\b/,
+  'Segundo-Ciclo': /\b(segundo[-\s]*ciclo|2°\s*ciclo(?:\s*basico)?|1°\s*y\s*2°\s*ciclos?)\b/,
+  'E-Media': /\b(e[.\-\s]*media|ed(?:ucacion)?\s*media|ensenanza\s*media)\b/
+};
+export function textoAfectaCurso(texto, curso) {
+  if (!texto || !curso) return false;
+  const t = norm(texto).replace(RE_ROM, m => ROM_NUM[m]);
+  if (!t) return false;
+  if (t === 'todos' || t === 'todas' || /\b(todos los cursos|todos los ciclos|todo el colegio|todos los niveles|todos los estudiantes)\b/.test(t)) return true;
+  const cid = norm(curso.id), corto = norm(cursoCorto(curso.id));
+  if (t.includes(cid)) return true;
+  if (corto && new RegExp(`(?:^|[^a-z0-9°])${corto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9°])`).test(t)) return true;
+  const mp = /^(pre\s*kinder|kinder)\s+([a-d])$/.exec(cid);
+  if (mp) {
+    if (mp[1].startsWith('pre')) { if (/\b(pre\s*kinder|pk|nt1)\b/.test(t) && !/\bpre\s*kinder\s+[a-d]\b/.test(t)) return true; }
+    else if (/(?<!pre\s)(?<!pre)\bkinder\b|\bnt2\b/.test(t) && !/(?<!pre\s)\bkinder\s+[a-d]\b/.test(t)) return true;
+  }
+  const mb = /^(\d)\s*°\s*(basico|medio)\s+([a-d])$/.exec(cid);
+  if (mb) {
+    const [, n, niv] = mb;
+    if (new RegExp(`\\b${n}\\s*°?\\s*${niv}s?(?!\\s+[a-d]\\b)\\b`).test(t)) return true;
+    if (niv === 'medio' && new RegExp(`\\b${n}\\s*°\\s*(?:y|a)\\s*\\d\\s*°\\s*medios?\\b`).test(t)) return true;
+    if (niv === 'basico' && new RegExp(`\\b${n}\\s*°\\s*(?:y|a)\\s*\\d\\s*°\\s*basicos?\\b`).test(t)) return true;
+  }
+  const cic = cicloCurso(curso);
+  return !!(cic && CICLO_ALIAS[cic] && CICLO_ALIAS[cic].test(t));
 }
 export function eventoAfectaCurso(e, curso) {
-  const t = norm(e.cursos); if (!t) return false;
-  if (/\btod[oa]s\b/.test(t) && !/\btodos los \d/.test(t)) return true;
-  return t.includes(norm(curso.id)) || t.includes(norm(curso.ciclo)) || (curso.corto && t.split(/[,;/]/).some(x => x.trim() === norm(curso.corto)));
+  return cursosEvento(e).has(curso.id);
 }
 export function rangoHoras(e) { // "09:00-10:30" -> [min,min]; sin hora: la jornada indicada o el día completo
   const m = /(\d{1,2}:\d{2})\s*[-–a]\s*(\d{1,2}:\d{2})/.exec(e.hora || '');
@@ -364,19 +459,24 @@ export function rangoHoras(e) { // "09:00-10:30" -> [min,min]; sin hora: la jorn
 /** Id del espacio que nombra un texto (su nombre o su id), o '' si no es un espacio de la base. */
 export function espacioDeTexto(t) { const k = norm(t); if (!k) return ''; const s = all('espacios').find(x => norm(x.nombre) === k || norm(x.id) === k); return s ? s.id : ''; }
 const conHora = h => /\d{1,2}:\d{2}/.test(h || '');
-/** Espacios que ocupa un evento: el de su ficha (eventos antiguos) y el lugar de cada línea del detalle, con el horario
+/** Espacios que ocupa un evento: el de su ficha y el lugar de cada línea del detalle, con el horario
  * de la línea o, si no tiene, el del evento. [{ id, a, b, t: con horario explícito }] */
 export function usosEspacio(e) {
   const out = [], add = (id, hora) => { if (!id) return; const [a, b] = rangoHoras({ hora: conHora(hora) ? hora : e.hora }); if (!out.some(u => u.id === id && u.a === a && u.b === b)) out.push({ id, a, b, t: conHora(hora) || conHora(e.hora) }); };
-  add(e.espacio_id, '');
+  for (const id of String(e.espacio_id || '').split(',').map(x => x.trim()).filter(Boolean)) add(id, '');
   if (e.detalle) for (const i of parseDetalle(e.detalle)) if (i.sub === undefined && i.lugar) add(espacioDeTexto(i.lugar), i.hora);
   return out;
 }
-/** Cursos que nombra un texto ("2° MEDIO A", "1° Ciclo Básico", "Todos"). */
-export const cursosDeTexto = t => norm(t) ? all('cursos').filter(c => eventoAfectaCurso({ cursos: t }, c)) : [];
-/** Cursos de un evento: los de su ficha, los de cada línea del detalle y los que nombra el título. */
+/** Cursos que nombra un texto ("2° MEDIO A", "Primer-Ciclo", "Todos"). */
+export const cursosDeTexto = t => norm(t) ? all('cursos').filter(c => textoAfectaCurso(t, c)) : [];
+/** Cursos de un evento: los de su ficha, los de cada línea/subsección del detalle y (salvo externas) los que nombra el título. */
 export function cursosEvento(e, sinTitulo) {
-  const ts = [e.cursos, sinTitulo ? '' : e.titulo, ...(e.detalle ? parseDetalle(e.detalle).filter(i => i.sub === undefined && i.curso).map(i => i.curso) : [])].filter(Boolean);
+  const its = e.detalle ? parseDetalle(e.detalle) : [], sec = seccionDe(e);
+  const ts = [
+    e.cursos,
+    !sinTitulo && sec !== 'EXTERNA' ? e.titulo : '',
+    ...its.map(i => i.sub !== undefined ? i.sub : (i.curso || i.act))
+  ].filter(Boolean);
   const ids = new Set(); for (const t of ts) for (const c of cursosDeTexto(t)) ids.add(c.id); return ids;
 }
 const RE_EVAL = /\b(evaluacion(es)?|pruebas?|control(es)?|ensayos?|simce|paes|examen(es)?|disertacion(es)?|interrogacion(es)?)\b/;
@@ -389,11 +489,12 @@ export function jornadaEv(e) {
 /** Columnas que los eventos ya no usan: la jornada sale de la hora; área y «nota especial» son la sección; el responsable se quitó. */
 export const EV_SIN = ['jornada', 'responsable', 'area', 'especial'];
 const sinCols = o => { const r = { ...o }; for (const k of EV_SIN) delete r[k]; return r; };
-/** Al guardar un evento: los cursos salen de las líneas del detalle; sin espacio de ficha (el lugar va en cada línea). */
+/** Al guardar un evento: los cursos y espacio_id salen de las líneas del detalle (manteniendo referencias por ID). */
 export function completarEvento(o) {
   const it = parseDetalle(o.detalle).filter(i => i.sub === undefined);
   const cursos = [...new Set(it.map(i => String(i.curso || '').trim()).filter(Boolean))].join(', ');
-  return { ...sinCols(o), cursos, espacio_id: '' };
+  const espIds = [...new Set(it.map(i => espacioDeTexto(i.lugar)).filter(Boolean))].join(',');
+  return { ...sinCols(o), cursos, espacio_id: espIds };
 }
 /** Choques de un evento con espacios ocupados (otros eventos, actividades fijas, clases y reservas) (RF-4.3). */
 export function colisiones(e) {
@@ -404,7 +505,7 @@ export function colisiones(e) {
     const nom = nombreEspacio(u.id) || u.id;
     for (const [o, vs] of otros) for (const v of vs) if (v.id === u.id && v.a < u.b && v.b > u.a) add(`${nom}: ${o.titulo} (${o.hora || hhmmM(v.a) + '–' + hhmmM(v.b)})`);
     for (const m of all('matriz')) if (m.sala_id === u.id && +m.dia === d && vigente(m, e.fecha) && tmin(m.ini) < u.b && tmin(m.fin) > u.a) add(`${nom}: ${m.titulo} (actividad fija ${m.ini}–${m.fin})`);
-    for (const b of all('bloques')) if (b.sala_id === u.id && +b.dia === d && b.tipo === 'CLASE' && tmin(b.ini) < u.b && tmin(b.fin) > u.a && !cursoSinClases(b.curso_id, e.fecha, b.ini, b.fin)) add(`${nom}: clase ${[b.curso_id, b.detalle].filter(Boolean).join(' ')} (${b.ini}–${b.fin})`);
+    for (const b of all('bloques')) if (salaDeBloque(b) === u.id && +b.dia === d && b.tipo === 'CLASE' && tmin(b.ini) < u.b && tmin(b.fin) > u.a && !cursoSinClases(b.curso_id, e.fecha, b.ini, b.fin)) add(`${nom}: clase ${[nombreCurso(b.curso_id), b.detalle].filter(Boolean).join(' ')} (${b.ini}–${b.fin})`);
     for (const r of all('reservas')) if (r.fecha === e.fecha && r.espacio_id === u.id && tmin(r.ini) < u.b && tmin(r.fin) > u.a) add(`${nom}: reservado ${[r.curso_id || r.grupo, r.actividad || r.asignatura].filter(Boolean).join(' ')} (${r.ini}–${r.fin})`);
   }
   return out;
@@ -416,55 +517,131 @@ export function evaluacionesCruzadas(e) {
   const out = [];
   for (const o of all('eventos')) if (o.id !== e.id && o.fecha === e.fecha && esEvaluacion(o)) {
     const c = [...cursosEvento(o)].filter(x => mios.has(x)); if (!c.length) continue;
-    out.push(`${c.length > 3 ? c.length + ' cursos' : c.join(', ')} tiene${c.length > 1 ? 'n' : ''} ${o.titulo}${o.hora ? ' (' + o.hora + ')' : ''}`);
+    out.push(`${c.length > 3 ? c.length + ' cursos' : c.map(nombreCurso).join(', ')} tiene${c.length > 1 ? 'n' : ''} ${o.titulo}${o.hora ? ' (' + o.hora + ')' : ''}`);
   }
   return out;
 }
 export function nombreEspacio(id) { const s = get('espacios', id); return s ? s.nombre : ''; }
-// ---------- nombres de personas: se muestran como "Primer nombre Primer apellido" y se ordenan por el primer apellido ----------
-// En la nómina los docentes vienen con los apellidos primero ("Leyton Opazo Paula Javiera") y el equipo PIE y la planilla
-// con el nombre primero ("Romina Rodríguez Lobos", "Constanza E. Véjar Labrín").
+// ---------- nombres de personas: columnas separadas nombres / apellidos (con compatibilidad para texto completo) ----------
+export function nombreCompleto(f) {
+  if (!f) return '';
+  if (typeof f === 'string') return persona(f);
+  const n = [f.nombres, f.apellidos].filter(Boolean).join(' ').trim();
+  return n || String(f.nombre || '').trim();
+}
 let idxNom = null, idxRef = null, idxLen = -1, idxCorto = null, idxCortoRef = null;
 function funcDeNombre(n) {
-  const fs = all('funcionarios'); if (fs !== idxRef || fs.length !== idxLen) { idxNom = new Map(fs.map(f => [norm(f.nombre), f])); idxRef = fs; idxLen = fs.length; idxCorto = null; }
+  const fs = all('funcionarios');
+  if (fs !== idxRef || fs.length !== idxLen) {
+    idxNom = new Map();
+    for (const f of fs) {
+      const c = nombreCompleto(f); if (c) idxNom.set(norm(c), f);
+      if (f.nombre) idxNom.set(norm(f.nombre), f);
+      if (f.apellidos && f.nombres) idxNom.set(norm(f.apellidos + ' ' + f.nombres), f);
+    }
+    idxRef = fs; idxLen = fs.length; idxCorto = null;
+  }
   const k = norm(n); if (idxNom.has(k)) return idxNom.get(k);
-  if (!idxCorto || idxRef !== idxCortoRef) { idxCorto = new Map(); idxCortoRef = idxRef; for (const f of fs) { const c = norm(nombreCorto(f.nombre)); idxCorto.set(c, idxCorto.has(c) ? null : f); } } // "Isabel Contreras" → su ficha si es única
+  if (!idxCorto || idxRef !== idxCortoRef) { idxCorto = new Map(); idxCortoRef = idxRef; for (const f of fs) { const c = norm(nombreCorto(f)); if (c) idxCorto.set(c, idxCorto.has(c) ? null : f); } }
   return idxCorto.get(k) || undefined;
 }
 const RE_PERSONA = /^[\p{L}.'´ ]+$/u; // solo letras: no se tocan textos como "Inspectoría + Guía" o "Ana Pérez / Luis Soto"
 // «San Martín», «Del Carmen», «De la Fuente»: la partícula va unida a la palabra siguiente (un solo apellido o nombre).
 const PARTICULAS = new Set(['san', 'santa', 'de', 'del', 'la', 'las', 'los', 'van', 'von', 'mac', 'mc']);
 function juntarParticulas(w) { const out = []; let pre = ''; for (const x of w) { if (PARTICULAS.has(norm(x))) { pre += x + ' '; continue; } out.push(pre + x); pre = ''; } if (pre) out.push(pre.trim()); return out; }
+export function splitNombre(n, est) {
+  const s0 = String(n || '').trim(); if (!s0) return { nombres: '', apellidos: '' };
+  const s = s0 === s0.toUpperCase() && /\p{Lu}{3}/u.test(s0) ? tituloCaso(s0) : s0;
+  const p = juntarParticulas(s.split(/\s+/).filter(Boolean));
+  if (p.length < 2) return { nombres: s, apellidos: '' };
+  const nAp = p.length >= 3 ? 2 : 1;
+  if (/docente/i.test(est || '')) return { nombres: p.slice(nAp).join(' '), apellidos: p.slice(0, nAp).join(' ') };
+  return { nombres: p.slice(0, p.length - nAp).join(' '), apellidos: p.slice(p.length - nAp).join(' ') };
+}
 export function partesNombre(n) {
   const s0 = String(n || '').trim(); if (!s0) return null;
   const s = s0 === s0.toUpperCase() && /\p{Lu}{3}/u.test(s0) ? tituloCaso(s0) : s0;
   if (!RE_PERSONA.test(s)) return null;
   const p = juntarParticulas(s.split(/\s+/)), f = funcDeNombre(s0); if (p.length < 2 || p.length > 7) return null;
-  // docentes en la nómina: apellidos primero, pero solo si el texto es su nombre completo; «Camila Labrin» (ya acortado) queda igual
+  if (f && (f.nombres || f.apellidos) && norm(nombreCompleto(f)) === norm(s0)) {
+    const n1 = juntarParticulas(String(f.nombres || '').trim().split(/\s+/).filter(Boolean))[0] || p[0];
+    const a1 = juntarParticulas(String(f.apellidos || '').trim().split(/\s+/).filter(Boolean))[0] || p[1];
+    return { nombre: n1, apellido: a1 };
+  }
   if (f && tieneEst(f, 'Docente') && norm(f.nombre) === norm(s0)) return { nombre: p[p.length > 2 ? 2 : 1], apellido: p[0] };
   return { nombre: p[0], apellido: p.length >= 4 ? p[p.length - 2] : p[1] };
 }
-/** "Leyton Opazo Paula Javiera" → "Paula Leyton"; "Romina Rodríguez Lobos" → "Romina Rodríguez". Otros textos quedan igual. */
 /** Valores que pueden ser un ID de funcionario ("F80") o un texto libre ("Reemplazante externo"). */
 export const esIdF = v => /^F\d+$/.test(String(v || '').trim());
 /** Ficha por correo institucional (las filas escritas a mano en la planilla pueden usar el correo en vez del código). */
 export function fichaDeCorreo(v) { const s = String(v || '').trim().toLowerCase(); return s.includes('@') ? all('funcionarios').find(f => String(f.email || '').trim().toLowerCase() === s) || null : null; }
-export function persona(v) { const s = String(v || '').trim(); if (esIdF(s)) { const f = get('funcionarios', s); return f ? f.nombre : s; } const c = fichaDeCorreo(s); return c ? c.nombre : s; }
+export function persona(v) { if (v && typeof v === 'object') return nombreCompleto(v); const s = String(v || '').trim(); if (esIdF(s)) { const f = get('funcionarios', s); return f ? nombreCompleto(f) : s; } const c = fichaDeCorreo(s); return c ? nombreCompleto(c) : s; }
 /** ID de la persona si está en la nómina (por ID o por nombre exacto); si no, el mismo texto. */
 export function idPersona(v) { const s = String(v || '').trim(); if (!s || esIdF(s)) return s; const c = fichaDeCorreo(s); if (c) return c.id; const f = funcDeNombre(s); return f ? f.id : s; }
-export function nombreCorto(n) { n = persona(n); const q = partesNombre(n); return q ? `${q.nombre} ${q.apellido}` : String(n || ''); }
+export function nombreCorto(n) {
+  if (n && typeof n === 'object') {
+    if (n.nombres || n.apellidos) {
+      const n1 = juntarParticulas(String(n.nombres || '').trim().split(/\s+/).filter(Boolean))[0] || '';
+      const a1 = juntarParticulas(String(n.apellidos || '').trim().split(/\s+/).filter(Boolean))[0] || '';
+      return [n1, a1].filter(Boolean).join(' ') || String(n.nombre || '');
+    }
+    n = n.nombre || n.id || '';
+  }
+  const s = String(n || '').trim();
+  if (esIdF(s)) { const f = get('funcionarios', s); if (f && (f.nombres || f.apellidos)) return nombreCorto(f); }
+  const c = s.includes('@') ? fichaDeCorreo(s) : null;
+  if (c && (c.nombres || c.apellidos)) return nombreCorto(c);
+  const txt = persona(s), f = funcDeNombre(txt);
+  if (f && (f.nombres || f.apellidos) && (norm(nombreCompleto(f)) === norm(txt) || norm(f.nombre || '') === norm(txt))) return nombreCorto(f);
+  const q = partesNombre(txt); return q ? `${q.nombre} ${q.apellido}` : String(txt || '');
+}
 /** Clave para ordenar por primer apellido (y luego primer nombre). */
-export function claveApellido(n) { n = persona(n); const q = partesNombre(n); return norm(q ? q.apellido + ' ' + q.nombre : n); }
+export function claveApellido(n) {
+  if (n && typeof n === 'object') {
+    if (n.apellidos || n.nombres) return norm((n.apellidos || '') + ' ' + (n.nombres || ''));
+    n = n.nombre || n.id || '';
+  }
+  const s = String(n || '').trim();
+  if (esIdF(s)) { const f = get('funcionarios', s); if (f && (f.apellidos || f.nombres)) return claveApellido(f); }
+  const c = s.includes('@') ? fichaDeCorreo(s) : null;
+  if (c && (c.apellidos || c.nombres)) return claveApellido(c);
+  const txt = persona(s), f = funcDeNombre(txt);
+  if (f && (f.apellidos || f.nombres)) return claveApellido(f);
+  const q = partesNombre(txt); return norm(q ? q.apellido + ' ' + q.nombre : txt);
+}
 export const porApellido = (a, b) => claveApellido(a).localeCompare(claveApellido(b), 'es');
 export function tituloCaso(s) { return String(s || '').toLowerCase().replace(/(^|[\s.\-/(])([a-záéíóúñ])/g, (m, a, b) => a + b.toUpperCase()); }
 
-// ---------- cumpleaños ----------
-/** Nombre para mostrar: el guardado en el cumpleaños (primer nombre y primer apellido); la ficha solo si no hay nombre. Nunca el código F… */
-export function nombreCumple(c) { const n = String(c.nombre || '').trim(); return n && !esIdF(n) ? nombreCorto(n) : (c.func_id && get('funcionarios', c.func_id) ? nombreCorto(c.func_id) : n || ''); }
+// ---------- cumpleaños (en 04_Funcionarios.cumpleanos = MM-DD, con respaldo legacy de 09_Cumpleanos) ----------
+export function parseCumple(s) {
+  const t = String(s || '').trim(); if (!t) return null;
+  let m = /^(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (m) { const mes = +m[1], dia = +m[2]; return mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31 ? { mes, dia } : null; }
+  m = /^(\d{1,2})\/(\d{1,2})$/.exec(t);
+  if (m) { const dia = +m[1], mes = +m[2]; return mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31 ? { mes, dia } : null; }
+  return null;
+}
+export const fmtCumple = (mes, dia) => (+mes >= 1 && +mes <= 12 && +dia >= 1 && +dia <= 31) ? p2(+mes) + '-' + p2(+dia) : '';
+export function nombreCumple(c) {
+  if (c.func_id && get('funcionarios', c.func_id)) return nombreCorto(c.func_id);
+  const n = String(c.nombre || '').trim(); return n && !esIdF(n) ? nombreCorto(n) : n || '';
+}
 /** Cumpleaños entre dos fechas (inclusive), con la fecha concreta en que caen. */
 export function cumplesEntre(desde, hasta) {
-  const out = []; for (let f = desde; f <= hasta; f = addDias(f, 1)) { const m = +f.slice(5, 7), d = +f.slice(8); for (const c of all('cumpleanos')) if (+c.mes === m && +c.dia === d) out.push({ ...c, fecha: f }); }
-  return out.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre));
+  const fs = all('funcionarios'), conFunc = new Set(), porMD = new Map(), out = [];
+  for (const f of fs) { const p = parseCumple(f.cumpleanos); if (!p) continue; conFunc.add(f.id); const k = p.mes + '-' + p.dia; (porMD.get(k) || porMD.set(k, []).get(k)).push({ id: f.id, func_id: f.id, nombre: nombreCompleto(f), dia: p.dia, mes: p.mes }); }
+  for (const c of all('cumpleanos')) {
+    const fid = c.func_id || (esIdF(idPersona(c.nombre)) ? idPersona(c.nombre) : '');
+    if (fid && conFunc.has(fid)) continue;
+    const p = parseCumple(c.mes + '-' + c.dia) || { mes: +c.mes, dia: +c.dia };
+    if (!(p.mes >= 1 && p.mes <= 12 && p.dia >= 1 && p.dia <= 31)) continue;
+    const k = p.mes + '-' + p.dia; (porMD.get(k) || porMD.set(k, []).get(k)).push({ ...c, mes: p.mes, dia: p.dia });
+  }
+  for (let f = desde; f <= hasta; f = addDias(f, 1)) {
+    const m = +f.slice(5, 7), d = +f.slice(8), list = porMD.get(m + '-' + d) || [];
+    for (const c of list) out.push({ ...c, fecha: f });
+  }
+  return out.sort((a, b) => a.fecha.localeCompare(b.fecha) || porApellido(a.func_id || a.nombre, b.func_id || b.nombre));
 }
 /** Posibles duplicados en un mismo día (p. ej. "SIMCE 2° MEDIO" / "SIMCE II° MEDIO"). Devuelve ids de los repetidos. */
 export function duplicados(evs) {
@@ -640,6 +817,24 @@ export function reunionesDia(fecha, evs) {
   }
   return { otros, reu, fijas: fijas.filter(m => !quitadas.has(m.id)) };
 }
+/** Bloques de la franja «Actividades funcionarios» de un día, ordenados por hora de inicio (sin horario primero). */
+export function bloquesFuncionarios(fecha, evs) {
+  const R = reunionesDia(fecha, evs), items = [];
+  const tFija = m => { const v = tmin(m.ini); return isNaN(v) ? -1 : v; };
+  for (const e of R.otros) items.push({ kind: 'otro', t: horaInicio(e), ord: 0, e });
+  ORDEN_REU.forEach(([tipo, nombre], idx) => {
+    for (const x of R.reu.filter(r => r.tipo === tipo)) {
+      const te = horaInicio(x.e), t = te >= 0 ? te : (x.fija ? tFija(x.fija) : -1);
+      items.push({ kind: 'reu', t, ord: 10 + idx, ...x });
+    }
+    const fs = R.fijas.filter(m => tipoReunion(m) === tipo);
+    if (fs.length) {
+      const ts = fs.map(tFija).filter(v => v >= 0);
+      items.push({ kind: 'fijas', t: ts.length ? Math.min(...ts) : -1, ord: 20 + idx, tipo, nombre, items: fs });
+    }
+  });
+  return items.sort((a, b) => (a.t - b.t) || (a.ord - b.ord));
+}
 const QUITA_REU = { CONSEJO: /^consejo\s+de\s+profesores\s*[-–:]?\s*/i, LINEAL: /^reuni[oó]n\s+lineal\s*[-–:]?\s*/i, DEPTO: /^reuni[oó]n\s+(de\s+)?(departamento|depto\.?)\s+/i, PIE: /^trabajo colaborativo pie\s*[-–:]?\s*/i };
 /** Título de una reunión fija dentro de su burbuja, sin repetir el nombre de la burbuja («Consejo de Profesores 2° Ciclo» → «2° Ciclo»). */
 export function tituloFija(m) { const q = QUITA_REU[tipoReunion(m)], t = q ? String(m.titulo || '').replace(q, '').trim() : ''; return t || String(m.titulo || ''); }
@@ -681,17 +876,20 @@ export function unificarSalas(T) {
 export function revisarDatos() {
   const out = [], add = (g, sev, k, txt, det, t, id) => out.push({ g, sev, k, txt, det: det || '', t: t || '', id: id || '' });
   const F = all('funcionarios'), fIds = new Set(F.map(f => f.id)), C = new Set(all('cursos').map(c => c.id)), E = new Set(all('espacios').map(e => e.id));
-  const nomF = id => nombreCorto((get('funcionarios', id) || {}).nombre || '') || id, tieneBloques = new Set(all('bloques').map(b => b.func_id));
+  const nomF = id => nombreCorto(id) || id, tieneBloques = new Set(all('bloques').map(b => b.func_id));
   // Funcionarios
   const porNom = new Map();
   for (const f of F) {
-    const n = String(f.nombre || ''), nm = nombreCorto(n) || n; // los avisos de formato citan el nombre tal como está escrito; los demás, «Nombre Apellido»
-    if (!n.trim()) { add('Funcionarios', 'error', 'f-sin-nombre|' + f.id, 'Funcionario sin nombre', f.id, 'funcionarios', f.id); continue; }
+    const n = nombreCompleto(f), nm = nombreCorto(f) || n;
+    if (!n) { add('Funcionarios', 'error', 'f-sin-nombre|' + f.id, 'Funcionario sin nombre', f.id, 'funcionarios', f.id); continue; }
+    if ((f.nombres || f.apellidos) && (!String(f.nombres || '').trim() || !String(f.apellidos || '').trim()))
+      add('Funcionarios', 'aviso', 'f-partes|' + f.id, `${nm}: falta nombre o apellido`, '', 'funcionarios', f.id);
     const k = norm(n); if (porNom.has(k)) add('Funcionarios', 'error', 'f-dup|' + f.id, `Nombre repetido: «${n}»`, `Fichas ${porNom.get(k)} y ${f.id}. Une los datos en una sola ficha.`, 'funcionarios', f.id); else porNom.set(k, f.id);
     if (/\s{2,}|^\s|\s$/.test(n)) add('Funcionarios', 'aviso', 'f-esp|' + f.id, `Espacios de más en el nombre: «${n}»`, '', 'funcionarios', f.id);
     if (n === n.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(n)) add('Funcionarios', 'aviso', 'f-mayus|' + f.id, `Nombre en mayúsculas: «${n}»`, 'Escríbelo como «Nombre Apellido».', 'funcionarios', f.id);
     else if (n === n.toLowerCase()) add('Funcionarios', 'aviso', 'f-minus|' + f.id, `Nombre en minúsculas: «${n}»`, '', 'funcionarios', f.id);
     if (n.trim().split(/\s+/).length < 2) add('Funcionarios', 'aviso', 'f-corto|' + f.id, `Nombre incompleto: «${n}»`, 'Falta el apellido.', 'funcionarios', f.id);
+    if (f.cumpleanos && !parseCumple(f.cumpleanos)) add('Funcionarios', 'error', 'f-cum|' + f.id, `${nm}: cumpleaños no válido «${f.cumpleanos}»`, 'Usa MM-DD (ej.: 03-15).', 'funcionarios', f.id);
     if (!estamentos(f).length) add('Funcionarios', 'aviso', 'f-est|' + f.id, `${nm}: sin estamento`, 'Docente, asistente o gestión.', 'funcionarios', f.id);
     if (!f.cargo || /por completar/i.test(f.cargo)) add('Funcionarios', 'info', 'f-cargo|' + f.id, `${nm}: cargo por completar`, '', 'funcionarios', f.id);
     if ((tieneEst(f, 'Docente') || esPIE(f)) && !f.email) add('Funcionarios', 'info', 'f-mail|' + f.id, `${nm}: sin correo institucional`, 'Sin correo no puede entrar a su vista docente.', 'funcionarios', f.id);
@@ -699,7 +897,7 @@ export function revisarDatos() {
     if (tieneEst(f, 'Docente') && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: docente sin horario`, 'No tiene bloques en el horario. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
     else if (estamentos(f).length && !tieneBloques.has(f.id)) add('Funcionarios', 'aviso', 'f-sinhor|' + f.id, `${nm}: ${estamentos(f).join(' y ').toLowerCase()} sin horario`, 'Falta cargar su horario de entrada y salida. Si ya no trabaja en el colegio, elimínalo de la nómina.', 'funcionarios', f.id);
   }
-  const mails = new Map(); for (const f of F) if (f.email) { const m = f.email.trim().toLowerCase(); if (mails.has(m)) add('Funcionarios', 'error', 'f-mail-dup|' + f.id, `Correo repetido: ${m}`, `Lo tienen ${nomF(mails.get(m))} y ${nombreCorto(f.nombre)}.`, 'funcionarios', f.id); else mails.set(m, f.id); }
+  const mails = new Map(); for (const f of F) if (f.email) { const m = f.email.trim().toLowerCase(); if (mails.has(m)) add('Funcionarios', 'error', 'f-mail-dup|' + f.id, `Correo repetido: ${m}`, `Lo tienen ${nomF(mails.get(m))} y ${nombreCorto(f)}.`, 'funcionarios', f.id); else mails.set(m, f.id); }
   // Horario (bloques)
   const vistos = new Set(), sinDoc = new Map(), comoClase = new Map(), erratas = new Map();
   const ERRATAS = { planifcacion: 'Planificación', planiicacion: 'Planificación', prepaacion: 'Preparación', coalacion: 'Colación', experimentacion__musical: '', futbol: 'Fútbol' };
@@ -716,7 +914,7 @@ export function revisarDatos() {
     if (b.sala_id && !E.has(b.sala_id)) add('Horario', 'aviso', 'b-sala|' + b.id, `${quien}: sala que no existe «${b.sala_id}»`, cuando, 'bloques', b.id);
     for (const w of norm(b.detalle).split(/[^a-zñ]+/)) if (w in ERRATAS && ERRATAS[w]) { const k = w + '|' + b.func_id; if (!erratas.has(k)) erratas.set(k, { b, w }); }
   }
-  for (const [c, l] of sinDoc) add('Horario', 'aviso', 'b-sindoc|' + c, `${c}: ${l.length} bloque${l.length > 1 ? 's' : ''} del horario sin docente`, l.slice(0, 4).map(b => `${DIAS[+b.dia].slice(0, 3)} ${b.ini} ${b.detalle || ''}`.trim()).join(' · ') + (l.length > 4 ? '…' : ''), 'bloques', l[0].id);
+  for (const [c, l] of sinDoc) add('Horario', 'aviso', 'b-sindoc|' + c, `${nombreCurso(c)}: ${l.length} bloque${l.length > 1 ? 's' : ''} del horario sin docente`, l.slice(0, 4).map(b => `${DIAS[+b.dia].slice(0, 3)} ${b.ini} ${b.detalle || ''}`.trim()).join(' · ') + (l.length > 4 ? '…' : ''), 'bloques', l[0].id);
   for (const { b, d, n } of comoClase.values()) { const t = sugerir(d); add('Horario', 'aviso', 'b-sincurso|' + b.func_id + '|' + norm(d), `${nomF(b.func_id)}: «${d}» está como clase sin curso${n > 1 ? ` (${n} bloques)` : ''}`, t ? `Parece «${TIPOS[t].n}»: cambia el tipo de bloque para que no se cuente como clase que hay que reemplazar.` : 'Asígnale el curso o cambia el tipo de bloque.', 'bloques', b.id); }
   for (const { b, w } of erratas.values()) add('Horario', 'info', 'b-errata|' + b.id, `${nomF(b.func_id)}: posible error de tipeo «${String(b.detalle).trim()}»`, `¿Quisiste decir «${ERRATAS[w]}»?`, 'bloques', b.id);
   // dos bloques de la misma persona a la misma hora (sin contar horas libres), agrupado por persona
@@ -727,25 +925,38 @@ export function revisarDatos() {
   for (const [fid, l] of cruces) add('Horario', 'aviso', 'b-choque|' + fid + '|' + l.length, `${nomF(fid)}: ${l.length} cruce${l.length > 1 ? 's' : ''} de horario (dos bloques a la misma hora)`, l.slice(0, 3).map(x => x.txt).join(' · ') + (l.length > 3 ? ' …' : ''), 'bloques', l[0].b.id);
   // Cursos
   for (const c of all('cursos')) {
-    if (!c.profesor_jefe_id) add('Cursos', 'aviso', 'c-pj|' + c.id, `${c.id}: sin profesor/a jefe`, '', 'cursos', c.id);
-    else if (!fIds.has(c.profesor_jefe_id)) add('Cursos', 'error', 'c-pj-mal|' + c.id, `${c.id}: profesor/a jefe no está en la nómina`, `Ficha «${c.profesor_jefe_id}».`, 'cursos', c.id);
-    for (const p of String(c.equipo_pie_ids || '').split(',').map(x => x.trim()).filter(Boolean)) if (!fIds.has(p)) add('Cursos', 'error', 'c-pie|' + c.id + '|' + p, `${c.id}: integrante PIE que no está en la nómina «${p}»`, '', 'cursos', c.id);
-    if (!c.ciclo) add('Cursos', 'aviso', 'c-ciclo|' + c.id, `${c.id}: sin ciclo`, '', 'cursos', c.id);
-    if (c.sala_id && !E.has(c.sala_id)) add('Cursos', 'aviso', 'c-sala|' + c.id, `${c.id}: sala base que no existe`, '', 'cursos', c.id);
-    if (!all('bloques').some(b => b.curso_id === c.id && b.tipo === 'CLASE')) add('Cursos', 'aviso', 'c-sinhor|' + c.id, `${c.id}: sin clases en el horario`, '', 'cursos', c.id);
+    const ncC = nombreCurso(c.id);
+    if (!c.profesor_jefe_id) add('Cursos', 'aviso', 'c-pj|' + c.id, `${ncC}: sin profesor/a jefe`, '', 'cursos', c.id);
+    else if (!fIds.has(c.profesor_jefe_id)) add('Cursos', 'error', 'c-pj-mal|' + c.id, `${ncC}: profesor/a jefe no está en la nómina`, `Ficha «${c.profesor_jefe_id}».`, 'cursos', c.id);
+    if (!c.profesor_pie_id) add('Cursos', 'aviso', 'c-ppie|' + c.id, `${ncC}: sin profesor/a PIE`, '', 'cursos', c.id);
+    else if (!fIds.has(c.profesor_pie_id)) add('Cursos', 'error', 'c-ppie-mal|' + c.id, `${ncC}: profesor/a PIE no está en la nómina`, `Ficha «${c.profesor_pie_id}».`, 'cursos', c.id);
+    else if (!all('bloques').some(b => b.curso_id === c.id && b.func_id === c.profesor_pie_id && (b.tipo === 'CODOC' || b.tipo === 'AULAREC')))
+      add('Cursos', 'info', 'c-ppie-blq|' + c.id, `${ncC}: profesor/a PIE sin bloques en el horario de este curso`, nomF(c.profesor_pie_id), 'cursos', c.id);
+    for (const p of String(c.equipo_pie_ids || '').split(',').map(x => x.trim()).filter(Boolean)) if (!fIds.has(p)) add('Cursos', 'error', 'c-pie|' + c.id + '|' + p, `${ncC}: integrante PIE que no está en la nómina «${p}»`, '', 'cursos', c.id);
+    if (!cicloCurso(c)) add('Cursos', 'aviso', 'c-ciclo|' + c.id, `${ncC}: sin ciclo`, '', 'cursos', c.id);
+    if (c.sala_id && !E.has(c.sala_id)) add('Cursos', 'aviso', 'c-sala|' + c.id, `${ncC}: sala base que no existe`, '', 'cursos', c.id);
+    if (!all('bloques').some(b => b.curso_id === c.id && b.tipo === 'CLASE')) add('Cursos', 'aviso', 'c-sinhor|' + c.id, `${ncC}: sin clases en el horario`, '', 'cursos', c.id);
   }
   // Espacios
   const espNom = new Map();
   for (const e of all('espacios')) {
-    const k = norm(e.nombre); if (espNom.has(k)) add('Espacios', 'aviso', 'e-dup|' + e.id, `Espacio repetido: «${e.nombre}»`, `Fichas ${espNom.get(k)} y ${e.id}.`, 'espacios', e.id); else espNom.set(k, e.id);
+    const k = norm(e.nombre), enc = encargadoDe(e);
+    if (espNom.has(k)) add('Espacios', 'aviso', 'e-dup|' + e.id, `Espacio repetido: «${e.nombre}»`, `Fichas ${espNom.get(k)} y ${e.id}.`, 'espacios', e.id); else espNom.set(k, e.id);
     if (!e.edificio || !EDIFICIOS[e.edificio]) add('Espacios', 'aviso', 'e-edif|' + e.id, `${e.nombre}: sin edificio`, '', 'espacios', e.id);
-    if (e.reservable === 'SI' && !e.encargado) add('Espacios', 'info', 'e-enc|' + e.id, `${e.nombre}: se puede pedir pero no tiene encargado/a`, '', 'espacios', e.id);
+    if (enc && esIdF(enc) && !fIds.has(enc)) add('Espacios', 'error', 'e-enc-mal|' + e.id, `${e.nombre}: encargado no está en la nómina`, `Ficha «${enc}».`, 'espacios', e.id);
+    if (e.reservable === 'SI' && !enc) add('Espacios', 'info', 'e-enc|' + e.id, `${e.nombre}: se puede pedir pero no tiene encargado/a`, '', 'espacios', e.id);
     if (e.reservable === 'SI' && !e.capacidad) add('Espacios', 'info', 'e-cap|' + e.id, `${e.nombre}: se puede pedir pero no tiene capacidad`, '', 'espacios', e.id);
+  }
+  // Matriz fija
+  for (const m of all('matriz')) {
+    if (m.sala_id && !E.has(m.sala_id)) add('Matriz fija', 'aviso', 'm-sala|' + m.id, `${m.titulo}: sala que no existe «${m.sala_id}»`, '', 'matriz', m.id);
+    for (const p of String(m.participantes_ids || '').split(',').map(x => x.trim()).filter(Boolean))
+      if (!fIds.has(p)) add('Matriz fija', 'error', 'm-part|' + m.id + '|' + p, `${m.titulo}: participante que no está en la nómina «${p}»`, '', 'matriz', m.id);
   }
   // Ausencias
   for (const a of all('ausencias')) {
     const n = a.func_id ? nomF(a.func_id) : a.nombre, per = `${fechaCorta(a.fecha)}${a.hasta && a.hasta !== a.fecha ? ' al ' + fechaCorta(a.hasta) : ''}`;
-    if ((!a.func_id || !fIds.has(a.func_id)) && !String(a.func_id || '').includes('@')) { const f = funcDeNombre(a.nombre); add('Ausencias', f ? 'aviso' : 'info', 'a-func|' + a.id, `Ausencia sin ficha: «${a.nombre || a.func_id || '—'}» (${per})`, f ? `Parece ser ${nombreCorto(f.nombre)}: ábrela y elígela de la lista para que se calculen sus bloques.` : 'No está en la nómina: no se calculan sus bloques.', 'ausencias', a.id); }
+    if ((!a.func_id || !fIds.has(a.func_id)) && !String(a.func_id || '').includes('@')) { const f = funcDeNombre(a.nombre); add('Ausencias', f ? 'aviso' : 'info', 'a-func|' + a.id, `Ausencia sin ficha: «${a.nombre || a.func_id || '—'}» (${per})`, f ? `Parece ser ${nombreCorto(f)}: ábrela y elígela de la lista para que se calculen sus bloques.` : 'No está en la nómina: no se calculan sus bloques.', 'ausencias', a.id); }
     if (String(a.func_id || '').includes('@')) add('Ausencias', 'error', 'a-correo|' + a.id, `Correo que no está en la nómina: «${a.func_id}» (${per})`, 'Revisa que el correo esté igual en la columna email de 04_Funcionarios, o elige a la persona en la ausencia.', 'ausencias', a.id);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(a.fecha || '') || (a.hasta && !/^\d{4}-\d{2}-\d{2}$/.test(a.hasta))) add('Ausencias', 'error', 'a-ffmt|' + a.id, `${n}: fecha no válida «${a.fecha || '—'}${a.hasta ? ' → ' + a.hasta : ''}»`, 'Escríbela como 15/12/2026.', 'ausencias', a.id);
     if (a.hasta && a.hasta < a.fecha) add('Ausencias', 'error', 'a-fechas|' + a.id, `${n}: termina antes de empezar (${a.fecha} → ${a.hasta})`, '', 'ausencias', a.id);
@@ -759,11 +970,12 @@ export function revisarDatos() {
     const t = String(e.titulo || '').trim();
     if (!t || /^[\d\s:/.\-–()]+$/.test(t)) add('Calendario', 'aviso', 'ev-tit|' + e.id, `Actividad sin título (${fechaCorta(e.fecha)})`, t ? `Solo dice «${t}».` : '', 'eventos', e.id);
     if (!/^\d{4}-\d\d-\d\d$/.test(e.fecha || '')) add('Calendario', 'error', 'ev-fecha|' + e.id, `Actividad con fecha inválida: «${t}»`, String(e.fecha || '—'), 'eventos', e.id);
-    if (e.espacio_id && !E.has(e.espacio_id)) add('Calendario', 'info', 'ev-esp|' + e.id, `«${t}»: espacio que no existe`, fechaCorta(e.fecha), 'eventos', e.id);
+    for (const eid of String(e.espacio_id || '').split(',').map(x => x.trim()).filter(Boolean))
+      if (!E.has(eid)) add('Calendario', 'info', 'ev-esp|' + e.id + '|' + eid, `«${t}»: espacio que no existe`, fechaCorta(e.fecha), 'eventos', e.id);
     const k = e.fecha + '|' + norm(t) + '|' + (e.hora || ''); if (t && evDup.has(k)) add('Calendario', 'aviso', 'ev-dup|' + e.id, `Actividad repetida: «${t}» (${fechaCorta(e.fecha)})`, '', 'eventos', e.id); else evDup.set(k, e.id);
   }
-  // Cumpleaños
-  for (const c of all('cumpleanos')) {
+  // Cumpleaños (solo respaldo legacy si funcionarios aún no tiene columna cumpleanos)
+  if (!F.some(f => parseCumple(f.cumpleanos))) for (const c of all('cumpleanos')) {
     if (!(+c.dia >= 1 && +c.dia <= 31 && +c.mes >= 1 && +c.mes <= 12)) add('Cumpleaños', 'error', 'cu-fecha|' + c.id, `${c.nombre}: fecha inválida`, `${c.dia}/${c.mes}`, 'cumpleanos', c.id);
     if (c.func_id && !get('funcionarios', c.func_id)) add('Cumpleaños', 'aviso', 'cu-ficha|' + c.id, `${c.nombre}: ficha ${c.func_id} que no existe en la nómina`, 'Vuelve a elegir el nombre en el cumpleaños para vincularlo.', 'cumpleanos', c.id);
     if (!c.func_id && !funcDeNombre(c.nombre)) add('Cumpleaños', 'info', 'cu-func|' + c.id, `${c.nombre}: no coincide con nadie de la nómina`, 'Revisa cómo está escrito el nombre.', 'cumpleanos', c.id);

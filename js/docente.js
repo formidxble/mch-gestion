@@ -2,10 +2,10 @@
 // Los docentes reciben del servidor solo lo necesario (ver Code.gs) y solo pueden escribir sus propias reservas.
 import * as S from './store.js';
 import * as L from './logic.js';
-import { esc, ic, toast, conEnlaces } from './ui.js';
+import { esc, ic, toast, conEnlaces, detalleHTML } from './ui.js';
 
 export function crear(c) {
-  const { ui, head, navFecha, nc, materia, cursoCorto } = c, all = S.all, get = S.get;
+  const { ui, head, navFecha, nc, materia, cursoCorto, nombreCurso = cursoCorto } = c, all = S.all, get = S.get;
   ui.pe = ui.pe || { esp: '', fecha: '', sel: [], form: {}, ok: '' };
   ui.sp = ui.sp || { tipo: 'ADMINISTRATIVO', fecha: '', hasta: '', jornada: 'MANANA', motivo: '', mat: {}, subiendo: '' };
 
@@ -16,11 +16,11 @@ export function crear(c) {
     const em = String(S.estado.email || '').toLowerCase();
     return S.estado.yo || (em && (all('funcionarios').find(f => String(f.email || '').toLowerCase() === em) || {}).id) || '';
   };
-  const selectorVerComo = () => S.esDocente() ? '' : `<div class="card sel flat dc-prev"><span class="tag blue">Vista previa</span><div class="fld grow"><label for="vc">Ver como</label><select id="vc" data-c="ver-como"><option value="">— Elige a una persona —</option>${all('funcionarios').slice().sort((a, b) => L.porApellido(a.nombre, b.nombre)).map(f => `<option value="${esc(f.id)}" ${f.id === miId() ? 'selected' : ''}>${esc(nc(f.nombre))}</option>`).join('')}</select></div><a class="btn" href="#hoy">Volver a la gestión</a></div>`;
+  const selectorVerComo = () => S.esDocente() ? '' : `<div class="card sel flat dc-prev"><span class="tag blue">Vista previa</span><div class="fld grow"><label for="vc">Ver como</label><select id="vc" data-c="ver-como"><option value="">— Elige a una persona —</option>${all('funcionarios').slice().sort(L.porApellido).map(f => `<option value="${esc(f.id)}" ${f.id === miId() ? 'selected' : ''}>${esc(nc(f))}</option>`).join('')}</select></div><a class="btn" href="#hoy">Volver a la gestión</a></div>`;
   const sinFicha = () => `${selectorVerComo()}<div class="card empty"><h2>${S.esDocente() ? 'Tu cuenta aún no está vinculada' : 'Elige a una persona'}</h2><p>${S.esDocente() ? 'Pide a la Jefatura de UTP que agregue tu correo institucional a la nómina para ver tu horario y pedir espacios.' : 'Selecciona a quién quieres ver para previsualizar su vista.'}</p></div>`;
 
   // ---------- helpers ----------
-  const misCursos = me => [...new Set(all('bloques').filter(b => b.func_id === me && b.tipo === 'CLASE' && b.curso_id).map(b => b.curso_id))];
+  const misCursos = me => [...new Set([...all('bloques').filter(b => b.func_id === me && b.tipo === 'CLASE' && b.curso_id).map(b => b.curso_id), ...all('cursos').filter(x => x.profesor_jefe_id === me || x.profesor_pie_id === me).map(x => x.id)])];
   const porIni = (a, b) => L.tmin(a.ini) - L.tmin(b.ini);
   /** Une bloques seguidos iguales (2 horas de la misma clase = un solo tramo). */
   function tramos(bs) {
@@ -34,11 +34,16 @@ export function crear(c) {
   }
   const titulo = b => b.tipo === 'CLASE' ? `${b.curso_id ? cursoCorto(b.curso_id) + ' · ' : ''}${materia(b)}` : `${(L.TIPOS[b.tipo] || {}).n || b.tipo}${b.curso_id ? ' · ' + cursoCorto(b.curso_id) : ''}`;
   const hoyF = () => L.hoy();
+  const K_SEC = { INFO: 'nota', ESTUDIANTES: 'est', UTP: 'func', PIE: 'pie', COLEGIO: 'col', EXTERNA: 'ext' };
+  const lugEv = e => [...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)).filter(Boolean))].join(', ');
 
   function actividadesDia(f, cursos) {
     const evs = L.eventosDe(f), mias = e => cursos.some(id => { const cu = get('cursos', id); return cu && L.eventoAfectaCurso(e, cu); });
     const lista = evs.map(e => ({ e, mia: mias(e) })).sort((x, y) => (y.mia ? 1 : 0) - (x.mia ? 1 : 0));
-    return lista.length ? `<ul class="dc-ev">${lista.map(({ e, mia }) => `<li class="${L.esEspecial(e) ? 'esp' : ''} ${mia ? 'mia' : ''}"><b>${esc(e.hora || 'Todo el día')}</b> ${esc(e.titulo)}${mia ? ' <span class="tag blue">tus cursos</span>' : ''}${e.espacio_id ? `<small>${esc(L.nombreEspacio(e.espacio_id))}</small>` : ''}</li>`).join('')}</ul>` : '<p class="muted sm">Sin actividades registradas.</p>';
+    return lista.length ? `<ul class="dc-ev">${lista.map(({ e, mia }) => {
+      const k = K_SEC[L.seccionDe(e)] || 'est', lug = !e.detalle ? lugEv(e) : '';
+      return `<li class="ev k-${k}${mia ? ' mia' : ''}">${e.hora ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${mia ? ' <span class="tag blue">tus cursos</span>' : ''}${lug ? `<small>${esc(lug)}</small>` : ''}${detalleHTML(L.parseDetalle(e.detalle), L.textoItem)}</li>`;
+    }).join('')}</ul>` : '<p class="muted sm">Sin actividades registradas.</p>';
   }
 
   // ---------- MI DÍA ----------
@@ -50,10 +55,10 @@ export function crear(c) {
     const cubre = []; for (const a of L.ausenciasDe(f)) for (const x of L.tramos(a, f)) if (L.idPersona(x.cubre) === me) cubre.push({ a, x });
     const sus = L.suspensionesDe(f).filter(x => String(x.cursos).split(',').some(k => cs.includes(k.trim())));
     const cum = L.cumplesEntre(f, f);
-    return head(f === hoyF() ? 'Mi día' : L.DIAS[d], `${L.fechaLarga(f)} · ${esc(nc(p.nombre))}`, navFecha(1, f === hoyF() ? 'Hoy' : 'Ir a hoy')) + selectorVerComo() + (d > 5 ? '<div class="card empty"><p>Fin de semana.</p></div>' : `
+    return head(f === hoyF() ? 'Mi día' : L.DIAS[d], `${L.fechaLarga(f)} · ${esc(nc(p))}`, navFecha(1, f === hoyF() ? 'Hoy' : 'Ir a hoy')) + selectorVerComo() + (d > 5 ? '<div class="card empty"><p>Fin de semana.</p></div>' : `
       ${sus.length ? `<div class="alert blue">${ic('alert')}<div><b>Sin clases hoy:</b> ${sus.map(x => esc(String(x.cursos).split(',').filter(k => cs.includes(k.trim())).map(k => cursoCorto(k.trim())).join(', ') + (x.motivo ? ' (' + x.motivo + ')' : ''))).join(' · ')}</div></div>` : ''}
-      ${cubre.length ? `<div class="card dc-cubre"><h3>Hoy cubres a otro docente</h3>${cubre.map(({ a, x }) => `<div class="md-it g-rojo"><b>${x.ini}–${x.fin}</b><div><strong>${esc(x.b.curso_id ? cursoCorto(x.b.curso_id) : x.b.detalle || '')} · ${esc(materia(x.b))}</strong><small>en lugar de ${esc(nc(a.func_id || a.nombre))} · ${esc(L.nombreEspacio(x.b.sala_id) || 'sala por definir')}</small>${x.nota ? `<small class="dc-nota"><b>Nota:</b> ${conEnlaces(x.nota)}</small>` : ''}</div></div>`).join('')}</div>` : ''}
-      <div class="grid2w"><div class="card"><h3>Mi horario</h3>${bs.length ? bs.map(b => { const T = L.TIPOS[b.tipo] || {}, sin = b.tipo === 'CLASE' && L.cursoSinClases(b.curso_id, f, b.ini, b.fin); return `<div class="md-it ${T.k || ''} ${sin ? 'sin' : ''}"><b>${b.ini}–${b.fin}</b><div><strong>${esc(titulo(b))}</strong><small>${sin ? 'Curso sin clases · ' : ''}${esc(L.nombreEspacio(b.sala_id) || '')}</small></div></div>`; }).join('') : '<p class="muted">No tienes horas registradas este día.</p>'}
+      ${cubre.length ? `<div class="card dc-cubre"><h3>Hoy cubres a otro docente</h3>${cubre.map(({ a, x }) => `<div class="md-it g-rojo"><b>${x.ini}–${x.fin}</b><div><strong>${esc(x.b.curso_id ? cursoCorto(x.b.curso_id) : x.b.detalle || '')} · ${esc(materia(x.b))}</strong><small>en lugar de ${esc(nc(a.func_id || a.nombre))} · ${esc(L.nombreEspacio(L.salaDeBloque(x.b)) || 'sala por definir')}</small>${x.nota ? `<small class="dc-nota"><b>Nota:</b> ${conEnlaces(x.nota)}</small>` : ''}</div></div>`).join('')}</div>` : ''}
+      <div class="grid2w"><div class="card"><h3>Mi horario</h3>${bs.length ? bs.map(b => { const T = L.TIPOS[b.tipo] || {}, sin = b.tipo === 'CLASE' && L.cursoSinClases(b.curso_id, f, b.ini, b.fin); return `<div class="md-it ${T.k || ''} ${sin ? 'sin' : ''}"><b>${b.ini}–${b.fin}</b><div><strong>${esc(titulo(b))}</strong><small>${sin ? 'Curso sin clases · ' : ''}${esc(L.nombreEspacio(L.salaDeBloque(b)) || '')}</small></div></div>`; }).join('') : '<p class="muted">No tienes horas registradas este día.</p>'}
         ${res.length ? `<h4>Mis reservas de espacios</h4>${res.map(r => `<div class="md-it pink"><b>${r.ini}–${r.fin}</b><div><strong>${esc(L.nombreEspacio(r.espacio_id) || r.lugar_original)}</strong><small>${esc([r.curso_id && cursoCorto(r.curso_id), r.actividad || r.asignatura].filter(Boolean).join(' · '))}</small></div></div>`).join('')}` : ''}</div>
       <div class="col"><div class="card"><h3>Actividades del día</h3>${actividadesDia(f, cs)}${cum.length ? `<h4>🎂 Cumpleaños</h4><div class="chips">${cum.map(k => `<span class="chip cum">${esc(L.nombreCumple(k))}</span>`).join('')}</div>` : ''}</div>
         ${tarjetaSolicitudes(me)}
@@ -78,8 +83,8 @@ export function crear(c) {
       }
     }
     g += '</div>';
-    const dias = [1, 2, 3, 4, 5].map(d => { const f = L.addDias(l, d - 1), ev = L.eventosDe(f); return `<div class="dc-dia"><h4>${L.DIAS[d]} ${L.fechaCorta(f)}</h4>${ev.length ? `<ul class="dc-ev">${ev.map(e => `<li class="${L.esEspecial(e) ? 'esp' : ''}"><b>${esc(e.hora || '')}</b> ${esc(e.titulo)}</li>`).join('')}</ul>` : '<p class="muted sm">—</p>'}</div>`; }).join('');
-    return head('Mi semana', `${L.etiquetaSemana(w)} · ${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))} · ${esc(nc(p.nombre))}`, navFecha(7, 'Semana actual')) + selectorVerComo() +
+    const dias = [1, 2, 3, 4, 5].map(d => { const f = L.addDias(l, d - 1), ev = L.eventosDe(f); return `<div class="dc-dia"><h4>${L.DIAS[d]} ${L.fechaCorta(f)}</h4>${ev.length ? `<ul class="dc-ev">${ev.map(e => { const k = K_SEC[L.seccionDe(e)] || 'est', lug = !e.detalle ? lugEv(e) : ''; return `<li class="ev k-${k}">${e.hora ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${lug ? `<small>${esc(lug)}</small>` : ''}${detalleHTML(L.parseDetalle(e.detalle), L.textoItem)}</li>`; }).join('')}</ul>` : '<p class="muted sm">—</p>'}</div>`; }).join('');
+    return head('Mi semana', `${L.etiquetaSemana(w)} · ${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))} · ${esc(nc(p))}`, navFecha(7, 'Semana actual')) + selectorVerComo() +
       `<div class="card nopad scrollx">${g}</div><div class="card"><h3>Actividades de la semana</h3><div class="dc-sem">${dias}</div></div>`;
   }
 
@@ -100,7 +105,7 @@ export function crear(c) {
     const filas = L.BLOQUES.map(b => { const o = ocu.filter(x => x.a < b.b && x.b > b.a); return { b, o, libre: !o.length && !pasada && !finde, mia: o.some(x => x.mia) }; });
     const r = rangoSel(), sel = new Set(pe.sel), cs = misCursos(me), fm = pe.form || {};
     const form = r && !r.error ? `<div class="card pe-form"><h3>Datos de la reserva</h3><p><b>${esc(esp.nombre)}</b> · ${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · <b>${r.ini}–${r.fin}</b></p>
-      <div class="fld"><label for="pe_curso">Curso</label><select id="pe_curso" data-pe="curso"><option value="">— Elige el curso —</option>${cs.length ? `<optgroup label="Mis cursos">${cs.map(k => `<option value="${esc(k)}" ${fm.curso === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</optgroup>` : ''}<optgroup label="Otros cursos">${c.cursosOrd().filter(k => !cs.includes(k.id)).map(k => `<option value="${esc(k.id)}" ${fm.curso === k.id ? 'selected' : ''}>${esc(k.id)}</option>`).join('')}</optgroup><option value="__grupo" ${fm.curso === '__grupo' ? 'selected' : ''}>Otro grupo (electivo, taller, reunión…)</option></select></div>
+      <div class="fld"><label for="pe_curso">Curso</label><select id="pe_curso" data-pe="curso"><option value="">— Elige el curso —</option>${cs.length ? `<optgroup label="Mis cursos">${cs.map(k => `<option value="${esc(k)}" ${fm.curso === k ? 'selected' : ''}>${esc(nombreCurso(k))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Otros cursos">${c.cursosOrd().filter(k => !cs.includes(k.id)).map(k => `<option value="${esc(k.id)}" ${fm.curso === k.id ? 'selected' : ''}>${esc(nombreCurso(k.id))}</option>`).join('')}</optgroup><option value="__grupo" ${fm.curso === '__grupo' ? 'selected' : ''}>Otro grupo (electivo, taller, reunión…)</option></select></div>
       ${fm.curso === '__grupo' ? `<div class="fld"><label for="pe_grupo">Grupo</label><input id="pe_grupo" data-inline="1" data-pe="grupo" maxlength="60" value="${esc(fm.grupo || '')}" placeholder="Ej.: Electivo 3, Taller de teatro"></div>` : ''}
       <div class="fld"><label for="pe_asig">Asignatura</label><input id="pe_asig" data-inline="1" data-pe="asig" maxlength="60" value="${esc(fm.asig || '')}" placeholder="Ej.: Lenguaje"></div>
       <div class="fld"><label for="pe_act">¿Qué van a hacer?</label><input id="pe_act" data-inline="1" data-pe="act" maxlength="120" value="${esc(fm.act || '')}" placeholder="Ej.: Elaboración de disertación"></div>
@@ -134,8 +139,8 @@ export function crear(c) {
     const { lista } = datosSol(me), listos = lista.filter(x => tieneMat(sp.mat[x.key])).length, y = hoyF().slice(0, 4);
     const usados = misSol(me).filter(x => x.estado === 'APROBADA' && String(x.fecha).startsWith(y)).reduce((n, x) => n + (x.tipo === 'ADMINISTRATIVO' ? 1 : x.tipo === 'ADMIN_MEDIO' ? .5 : 0), 0);
     const opt = (v, n, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${n}</option>`;
-    const bloque = ({ f, t, key }) => { const m = sp.mat[key] || {}, ok = tieneMat(m);
-      return `<div class="sp-b ${ok ? 'ok' : ''}"><div class="sp-bh"><span class="sp-n">${ok ? ic('check') : ''}</span><div><b>${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · ${t.ini}–${t.fin}</b><small>${esc(t.b.curso_id ? cursoCorto(t.b.curso_id) : t.b.detalle || '')} · ${esc(materia(t.b))}${t.b.sala_id ? ' · ' + esc(L.nombreEspacio(t.b.sala_id)) : ''}</small></div></div>
+    const bloque = ({ f, t, key }) => { const m = sp.mat[key] || {}, ok = tieneMat(m), sala = L.salaDeBloque(t.b);
+      return `<div class="sp-b ${ok ? 'ok' : ''}"><div class="sp-bh"><span class="sp-n">${ok ? ic('check') : ''}</span><div><b>${esc(L.DIAS[L.dow(f)])} ${L.fechaCorta(f)} · ${t.ini}–${t.fin}</b><small>${esc(t.b.curso_id ? cursoCorto(t.b.curso_id) : t.b.detalle || '')} · ${esc(materia(t.b))}${sala ? ' · ' + esc(L.nombreEspacio(sala)) : ''}</small></div></div>
         <textarea data-inline="1" data-spm="${esc(key)}" data-k="t" rows="2" maxlength="600" placeholder="¿Qué deben hacer? Ej.: guía págs. 34–36, en parejas; entregar al final">${esc(m.t || '')}</textarea>
         <div class="sp-arch">${(m.a || []).map((x, i) => `<span class="chip sm">${ic('doc')} <a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.n)}</a><button class="lnk" data-a="sp-quitar" data-k="${esc(key)}" data-i="${i}" aria-label="Quitar archivo">✕</button></span>`).join('')}
           ${S.nube ? `<label class="btn sm sp-up">${sp.subiendo === key ? 'Subiendo…' : ic('plus') + ' Subir archivo'}<input type="file" data-spf="${esc(key)}" hidden ${sp.subiendo ? 'disabled' : ''}></label>` : ''}
@@ -178,7 +183,7 @@ export function crear(c) {
       const ya = misSol(me).find(x => x.estado !== 'RECHAZADA' && x.fecha <= (hasta || sp.fecha) && (x.hasta || x.fecha) >= sp.fecha);
       if (ya && sp.dupOk !== ya.id) { sp.dupOk = ya.id; return toast(`Ya tienes una solicitud para ${periodoTxt(ya)}. Pulsa de nuevo para enviar igual.`, 'err'); }
       const mat = {}; for (const x of lista) { const m = sp.mat[x.key]; mat[x.key] = { t: String(m.t || '').trim().slice(0, 600), l: String(m.l || '').trim().slice(0, 400), a: (m.a || []).slice(0, 5) }; }
-      S.put('solicitudes', { id: S.uid('SOL'), func_id: me, nombre: p.nombre || '', tipo: sp.tipo, fecha: sp.fecha, hasta, jornada: jor, motivo: String(sp.motivo || '').trim(), materiales: JSON.stringify(mat), estado: 'PENDIENTE', respuesta: '', aus_id: '', creado: new Date().toISOString().slice(0, 16).replace('T', ' '), resuelto: '' });
+      S.put('solicitudes', { id: S.uid('SOL'), func_id: me, nombre: L.nombreCompleto(p), tipo: sp.tipo, fecha: sp.fecha, hasta, jornada: jor, motivo: String(sp.motivo || '').trim(), materiales: JSON.stringify(mat), estado: 'PENDIENTE', respuesta: '', aus_id: '', creado: new Date().toISOString().slice(0, 16).replace('T', ' '), resuelto: '' });
       ui.sp = { tipo: 'ADMINISTRATIVO', fecha: '', hasta: '', jornada: 'MANANA', motivo: '', mat: {}, subiendo: '' }; toast('Solicitud enviada a UTP', 'ok'); window.scrollTo(0, 0);
     },
     'pe-esp': el => { ui.pe.esp = el.dataset.v; ui.pe.sel = []; ui.pe.aviso = null; },
@@ -199,7 +204,7 @@ export function crear(c) {
       if (mios.length && pe.ok !== firma) { pe.ok = firma; pe.aviso = mios; return; }
       const p = get('funcionarios', me) || {};
       S.put('reservas', { id: 'RS-' + f + '-' + r.ini.replace(':', '') + '-' + pe.esp.slice(-8) + '-' + S.uid('').slice(1, 6), fecha: f, ini: r.ini, fin: r.fin, espacio_id: pe.esp, curso_id: fm.curso === '__grupo' ? '' : fm.curso, grupo: fm.curso === '__grupo' ? String(fm.grupo).trim() : '',
-        func_id: me, responsable: p.nombre || '', asignatura: String(fm.asig || '').trim(), actividad: String(fm.act).trim(), recursos: String(fm.rec || '').trim(), lugar_original: '', origen: 'SIG-UTP' });
+        func_id: me, responsable: L.nombreCompleto(p), asignatura: String(fm.asig || '').trim(), actividad: String(fm.act).trim(), recursos: String(fm.rec || '').trim(), lugar_original: '', origen: 'SIG-UTP' });
       pe.sel = []; pe.form = {}; pe.aviso = null; pe.ok = ''; toast('Reserva guardada', 'ok');
     }
   };

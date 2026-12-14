@@ -9,7 +9,7 @@
  */
 // Pestaña de la Hoja para cada tabla (mismos nombres que la base unificada .xlsx).
 var HOJAS = { semanas: '01_Semanas_Clases', eventos: '02_Eventos_Calendario', ausencias: '03_Ausencias_Reemplazos', funcionarios: '04_Funcionarios',
-  espacios: '05_Espacios_Edificios', cursos: '06_Cursos', matriz: '07_Matriz_Fija_Semanal', bloques: '08_Bloques_Docentes', cumpleanos: '09_Cumpleanos',
+  espacios: '05_Espacios_Edificios', cursos: '06_Cursos', matriz: '07_Matriz_Fija_Semanal', bloques: '08_Bloques_Docentes',
   proyectos: '10_Proyectos', tareas: '11_Tareas', reservas: '12_Reservas', suspensiones: '13_Cursos_Sin_Clases',
   solicitudes: '14_Solicitudes' };
 var MARGEN_EXTERNO = 10000; // ms: diferencia mínima para considerar que alguien editó la hoja fuera de la app
@@ -17,14 +17,13 @@ var TABLAS = {
   semanas: ['id', 'inicio', 'fin', 'tipo', 'semestre', 'etiqueta'],
   eventos: ['id', 'fecha', 'titulo', 'hora', 'mensual', 'seccion', 'detalle', 'cursos', 'espacio_id', 'origen', 'web'], // web: SI = se publica en la página web del colegio (otro script lo lee) // sin jornada (sale de la hora), responsable, área ni nota especial
   ausencias: ['id', 'fecha', 'hasta', 'func_id', 'nombre', 'tipo', 'jornada', 'nota', 'cobertura'],
-  funcionarios: ['id', 'nombre', 'estamento', 'departamento', 'cargo', 'jefatura', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'email', 'cubre_ciclos', 'ciclo'],
-  cursos: ['id', 'orden', 'ciclo', 'jornada', 'sala_id', 'profesor_jefe', 'equipo_pie', 'profesor_jefe_id', 'equipo_pie_ids'],
-  espacios: ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado', 'reservable', 'orden', 'ubicacion'],
+  funcionarios: ['id', 'nombres', 'apellidos', 'estamento', 'departamento', 'cargo', 'horas_contrato', 'horas_lectivas', 'horas_no_lectivas', 'cumpleanos', 'email', 'cubre_ciclos', 'ciclo'],
+  cursos: ['id', 'orden', 'ciclo', 'jornada', 'sala_id', 'profesor_jefe_id', 'profesor_pie_id', 'equipo_pie_ids'],
+  espacios: ['id', 'nombre', 'edificio', 'tipo', 'capacidad', 'encargado_id', 'reservable', 'orden', 'ubicacion'],
   bloques: ['id', 'func_id', 'dia', 'ini', 'fin', 'tipo', 'curso_id', 'detalle', 'sala_id'],
-  matriz: ['id', 'categoria', 'dia', 'ini', 'fin', 'titulo', 'grupo', 'sala_id', 'participantes', 'participantes_ids', 'desde', 'hasta', 'sin'], // desde/hasta: vigencia; sin: fechas quitadas solo esa semana
-  cumpleanos: ['id', 'nombre', 'dia', 'mes', 'func_id'],
-  proyectos: ['id', 'area', 'nombre', 'responsable', 'estado', 'doc_url', 'orden'],
-  tareas: ['id', 'proyecto_id', 'titulo', 'responsable', 'inicio', 'fin', 'hito', 'estado', 'duracion_min', 'agendada', 'evento_id', 'nota'],
+  matriz: ['id', 'categoria', 'dia', 'ini', 'fin', 'titulo', 'grupo', 'sala_id', 'participantes_ids', 'desde', 'hasta', 'sin'], // desde/hasta: vigencia; sin: fechas quitadas solo esa semana
+  proyectos: ['id', 'area', 'nombre', 'responsable_id', 'estado', 'doc_url', 'orden'],
+  tareas: ['id', 'proyecto_id', 'titulo', 'responsable_id', 'inicio', 'fin', 'hito', 'estado', 'duracion_min', 'agendada', 'evento_id', 'nota'],
   reservas: ['id', 'fecha', 'ini', 'fin', 'espacio_id', 'curso_id', 'grupo', 'func_id', 'responsable', 'asignatura', 'actividad', 'recursos', 'lugar_original', 'origen'],
   suspensiones: ['id', 'fecha', 'hasta', 'cursos', 'jornada', 'motivo'],
   // Solicitudes de permiso de los docentes (administrativos) con el material para cada bloque que se debe cubrir.
@@ -35,7 +34,7 @@ var SOLO_ADMIN = { funcionarios: 1, cursos: 1, espacios: 1, bloques: 1, matriz: 
 var MAX_OPS = 1500, MAX_CELDA = 30000; // celdas de hasta 30 000 caracteres (Sheets admite 50 000): coberturas y materiales en JSON
 // Datos que reciben los docentes: sin planeación interna, sin correos ni horas de contrato, y de las ausencias solo el reemplazo que les toca (sin motivo).
 var DOCENTE_NO = { proyectos: 1, tareas: 1 };
-var DOCENTE_COLS = { funcionarios: ['id', 'nombre', 'estamento', 'departamento', 'cargo'], ausencias: ['id', 'fecha', 'hasta', 'func_id', 'jornada', 'cobertura'] };
+var DOCENTE_COLS = { funcionarios: ['id', 'nombres', 'apellidos', 'estamento', 'departamento', 'cargo', 'cumpleanos'], ausencias: ['id', 'fecha', 'hasta', 'func_id', 'jornada', 'cobertura'] };
 
 /** Ejecutar UNA vez: prepara las pestañas (agrega columnas de control) y te registra como administrador. */
 function instalar() {
@@ -69,14 +68,19 @@ function hoja_(ss, nombre, cols) {
 // Donde va una persona se puede escribir su correo institucional: se traduce al código de su ficha (F01…).
 // Una ausencia escrita a mano necesita solo: fecha (desde), hasta (vacío = un día), func_id (correo o código), jornada y tipo;
 // el servidor completa id, nombre y formatos la próxima vez que alguien abre la plataforma.
-var REF_PERSONA = { ausencias: ['func_id'], bloques: ['func_id'], cumpleanos: ['func_id'], matriz: ['participantes_ids'] };
+var REF_PERSONA = { ausencias: ['func_id'], bloques: ['func_id'], cursos: ['profesor_jefe_id', 'profesor_pie_id', 'equipo_pie_ids'], espacios: ['encargado_id'], matriz: ['participantes_ids'], proyectos: ['responsable_id'], tareas: ['responsable_id'] };
 function sinTildes_(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 /** Correo (en minúsculas) → código de ficha, solo fichas vigentes. */
 function correos_(ss) {
   var sh = ss.getSheetByName(HOJAS.funcionarios), out = { porCorreo: {}, nombre: {} }; if (!sh) return out;
-  var v = sh.getDataRange().getDisplayValues(), h = v[0], ie = h.indexOf('email'), ii = h.indexOf('id'), id = h.indexOf('_del'), inom = h.indexOf('nombre');
-  for (var r = 1; r < v.length; r++) { if (!v[r][ii] || (id >= 0 && v[r][id])) continue; out.nombre[v[r][ii]] = v[r][inom];
-    if (ie >= 0 && v[r][ie]) out.porCorreo[String(v[r][ie]).trim().toLowerCase()] = v[r][ii]; }
+  var v = sh.getDataRange().getDisplayValues(), h = v[0], ie = h.indexOf('email'), ii = h.indexOf('id'), id = h.indexOf('_del'),
+    inoms = h.indexOf('nombres'), iapes = h.indexOf('apellidos'), inom = h.indexOf('nombre');
+  for (var r = 1; r < v.length; r++) {
+    if (!v[r][ii] || (id >= 0 && v[r][id])) continue;
+    var nom = [inoms >= 0 ? v[r][inoms] : '', iapes >= 0 ? v[r][iapes] : ''].filter(Boolean).join(' ').trim();
+    out.nombre[v[r][ii]] = nom || (inom >= 0 ? v[r][inom] : '');
+    if (ie >= 0 && v[r][ie]) out.porCorreo[String(v[r][ie]).trim().toLowerCase()] = v[r][ii];
+  }
   return out;
 }
 function persona_(s, F) { s = String(s || '').trim(); return s.indexOf('@') > 0 ? (F.porCorreo[s.toLowerCase()] || s) : s; }
@@ -105,7 +109,7 @@ function completarManuales_(ss, rev) {
     for (var r = 1; r < vals.length; r++) {
       var f = vals[r], ant = f.join('\u0001');
       REF_PERSONA[t].forEach(function (k) { if (c[k] == null || !f[c[k]]) return;
-        f[c[k]] = String(f[c[k]]).split(',').map(function (x) { return persona_(x, F); }).join(k === 'participantes_ids' ? ',' : ''); });
+        f[c[k]] = String(f[c[k]]).split(',').map(function (x) { return persona_(x, F); }).join(k === 'participantes_ids' || k === 'equipo_pie_ids' ? ',' : ''); });
       if (t === 'ausencias' && c._rev != null && !f[c._rev] && (f[c.fecha] || f[c.func_id])) { // fila escrita a mano
         if (!f[c.id]) f[c.id] = 'AU-' + Date.now().toString(36) + Utilities.getUuid().replace(/-/g, '').slice(0, 6);
         f[c.fecha] = fechaIso_(f[c.fecha]); if (c.hasta != null) f[c.hasta] = fechaIso_(f[c.hasta]);
@@ -150,8 +154,10 @@ function api(cuerpo) {
     if (!role) return JSON.stringify({ ok: false, code: 403, error: 'La cuenta ' + email + ' no está autorizada. Pide acceso a la Jefatura de UTP.' });
     var req = JSON.parse(cuerpo || '{}');
     if (!(req.ops || []).length) { try { respaldar_(false); } catch (e) { console.error('respaldo', e); } } // al abrir la app: copia si corresponde
-    var u = { ok: true, email: email, role: role, func_id: us.func_id }; registrarAcceso_(u, 'Apps Script');
-    return JSON.stringify(conAccesos_(procesar_(req, u), req, u));
+    var u = { ok: true, email: email, role: role, func_id: us.func_id };
+    var res = procesar_(req, u);
+    registrarAcceso_(u, 'Apps Script');
+    return JSON.stringify(conAccesos_(res, req, u));
   } catch (err) { console.error(err); return JSON.stringify({ ok: false, code: 500, error: 'Error interno del servidor.' }); }
 }
 
@@ -167,6 +173,8 @@ function registrarAcceso_(u, via) {
     var sh = hoja_(SpreadsheetApp.getActiveSpreadsheet(), 'accesos', ACCESOS_COLS);
     sh.appendRow([Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'), u.email, u.role, u.func_id || '', via]);
     if (sh.getLastRow() > ACCESOS_MAX + 500) sh.deleteRows(2, sh.getLastRow() - ACCESOS_MAX - 1); // conserva los últimos ACCESOS_MAX
+    SpreadsheetApp.flush();
+    PropertiesService.getScriptProperties().setProperty('ULTIMA', String(Date.now()));
   } catch (e) { console.error('acceso', e); }
 }
 /** Si un administrador lo pide (`accesos: true`), agrega a la respuesta los últimos 300 ingresos (más recientes primero). */
@@ -184,6 +192,12 @@ function conAccesos_(res, req, u) {
 // Cada 2 días se guarda una copia completa de la Hoja en la carpeta "SIG-UTP Respaldos" (junto a la base) y se conservan
 // las últimas 15. Se hace al abrir la app y, si se ejecutó instalarRespaldo(), también con una tarea diaria de Apps Script.
 var RESPALDO_CADA_MS = 2 * 24 * 3600 * 1000, RESPALDOS_MAX = 15, CARPETA_RESPALDOS = 'SIG-UTP Respaldos';
+function crearCopiaRespaldo_(ss, prefijo) {
+  var f = DriveApp.getFileById(ss.getId()), ps = f.getParents(), padre = ps.hasNext() ? ps.next() : DriveApp.getRootFolder();
+  var it = padre.getFoldersByName(CARPETA_RESPALDOS), dir = it.hasNext() ? it.next() : padre.createFolder(CARPETA_RESPALDOS);
+  var nombre = ss.getName() + ' · ' + (prefijo || 'respaldo') + ' ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm');
+  return f.makeCopy(nombre, dir);
+}
 function respaldar_(forzar) {
   var p = PropertiesService.getScriptProperties(), vence = function () { return Date.now() - (Number(p.getProperty('RESPALDO')) || 0) >= RESPALDO_CADA_MS - 3600000; };
   if (!forzar && !vence()) return false;
@@ -192,7 +206,7 @@ function respaldar_(forzar) {
     if (!forzar && !vence()) return false; // otra ejecución ya lo hizo
     var ss = SpreadsheetApp.getActiveSpreadsheet(), f = DriveApp.getFileById(ss.getId()), ps = f.getParents(), padre = ps.hasNext() ? ps.next() : DriveApp.getRootFolder();
     var it = padre.getFoldersByName(CARPETA_RESPALDOS), dir = it.hasNext() ? it.next() : padre.createFolder(CARPETA_RESPALDOS);
-    f.makeCopy(ss.getName() + ' · respaldo ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm'), dir);
+    crearCopiaRespaldo_(ss, 'respaldo');
     p.setProperty('RESPALDO', String(Date.now()));
     var copias = [], fs = dir.getFiles(); while (fs.hasNext()) copias.push(fs.next());
     copias.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
@@ -215,8 +229,9 @@ function doPost(e) {
     var req = JSON.parse(e.postData.contents || '{}');
     var u = autenticar_(req.token);
     if (!u.ok) return json_(u);
+    var res = procesar_(req, u);
     registrarAcceso_(u, 'GitHub Pages');
-    return json_(conAccesos_(procesar_(req, u), req, u));
+    return json_(conAccesos_(res, req, u));
   } catch (err) {
     console.error(err);
     return json_({ ok: false, code: 500, error: 'Error interno del servidor.' });
@@ -309,6 +324,7 @@ function subirArchivo_(a, u) {
   return { ok: true, archivo: { nombre: nombre, url: f.getUrl() } };
 }
 
+var LEGACY_READ = { funcionarios: ['nombre', 'jefatura'], espacios: ['encargado'], cursos: ['profesor_jefe', 'equipo_pie'], matriz: ['participantes'], proyectos: ['responsable'], tareas: ['responsable'] };
 function sincronizar_(ops, since, u) {
   var props = PropertiesService.getScriptProperties();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -320,7 +336,7 @@ function sincronizar_(ops, since, u) {
   var rev = Number(all.REV) || 0, desde = since > 0 ? since : -1; // descarga completa: incluye filas escritas a mano (sin _rev)
   var porTabla = {};
   ops.forEach(function (o) { (porTabla[o.t] = porTabla[o.t] || []).push(o); });
-  var nuevas = {};
+  var nuevas = {}, verif = {};
   if (ops.length) rev++;
   var changes = {};
   Object.keys(TABLAS).forEach(function (t) {
@@ -328,7 +344,7 @@ function sincronizar_(ops, since, u) {
     var tocada = porTabla[t], trev = Number(all['REV_' + t]) || 0;
     if (!tocada && trev <= since && since > 0) return; // sin novedades: no se lee la hoja
     var sh = ss.getSheetByName(HOJAS[t]);
-    if (tocada) { // tabla o columnas nuevas (p. ej. 14_Solicitudes, orden de espacios): se crean antes de escribir para no perder datos
+    if (tocada) { // tabla o columnas nuevas: se crean antes de escribir para no perder datos
       var h0 = sh && sh.getLastRow() ? sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0] : [];
       if (!sh || TABLAS[t].concat(META).some(function (c) { return h0.indexOf(c) < 0; })) sh = hoja_(ss, HOJAS[t], TABLAS[t].concat(META));
     }
@@ -337,14 +353,31 @@ function sincronizar_(ops, since, u) {
     var head = vals[0], col = {};
     head.forEach(function (h, i) { col[h] = i; });
     if (tocada) {
-      var fila = {};
-      for (var r = 1; r < vals.length; r++) fila[vals[r][col.id]] = r;
+      var fila = {}, vt = verif[t] = { sh: sh, head: head, col: col, byId: {}, absent: [] };
+      for (var r = 1; r < vals.length; r++) if (vals[r][col.id]) fila[vals[r][col.id]] = r;
       tocada.forEach(function (o) {
         var r = fila[o.id];
-        if (r == null) { if (o.del) return; r = vals.length; fila[o.id] = r; vals.push(head.map(function () { return ''; })); vals[r][col.id] = o.id; }
-        if (o.del) { vals[r][col._del] = '1'; }
-        else {
-          TABLAS[t].forEach(function (c) { if (c !== 'id' && o.row && o.row[c] !== undefined) vals[r][col[c]] = limpiar_(o.row[c]); });
+        if (r == null) {
+          if (o.del) { vt.absent.push({ opId: o.opId || '', t: t, id: o.id, rev: rev }); return; }
+          r = vals.length; fila[o.id] = r; vals.push(head.map(function () { return ''; })); vals[r][col.id] = o.id;
+        }
+        var ent = vt.byId[o.id];
+        if (!ent) ent = vt.byId[o.id] = { id: o.id, opIds: [], rowIdx: r + 1, del: false, expected: {} };
+        if (o.opId && ent.opIds.indexOf(o.opId) < 0) ent.opIds.push(o.opId);
+        ent.rowIdx = r + 1;
+        ent.del = !!o.del;
+        if (o.del) {
+          vals[r][col._del] = '1';
+          ent.expected = null;
+        } else {
+          if (!ent.expected) ent.expected = {};
+          TABLAS[t].forEach(function (c) {
+            if (c !== 'id' && o.row && o.row[c] !== undefined) {
+              var valLim = limpiar_(o.row[c]);
+              vals[r][col[c]] = valLim;
+              ent.expected[col[c]] = normVerif_(valLim);
+            }
+          });
           vals[r][col._del] = '';
         }
         vals[r][col._rev] = String(rev); vals[r][col._por] = u.email;
@@ -355,12 +388,13 @@ function sincronizar_(ops, since, u) {
       sh.getRange(1, 1, vals.length, head.length).setNumberFormat('@').setValues(vals);
       nuevas['REV_' + t] = String(rev);
     }
-    var out = [];
+    var out = [], leg = u.role !== 'docente' ? LEGACY_READ[t] : (t === 'funcionarios' ? ['nombre'] : null);
     for (var k = 1; k < vals.length; k++) {
       var rr = Number(vals[k][col._rev]) || 0;
       if (rr <= desde || !vals[k][col.id]) continue;
       var obj = {}, cols = u.role === 'docente' && DOCENTE_COLS[t] ? DOCENTE_COLS[t] : TABLAS[t];
-      cols.forEach(function (c) { var v = vals[k][col[c]]; if (v !== '' && v != null) obj[c] = v.charAt(0) === "'" ? v.slice(1) : v; });
+      cols.forEach(function (c) { if (col[c] == null) return; var v = vals[k][col[c]]; if (v !== '' && v != null) obj[c] = v.charAt(0) === "'" ? v.slice(1) : v; });
+      if (leg) leg.forEach(function (lc) { if (col[lc] != null && !obj[lc]) { var lv = vals[k][col[lc]]; if (lv !== '' && lv != null) obj[lc] = lv.charAt(0) === "'" ? lv.slice(1) : lv; } });
       if (u.role === 'docente' && t === 'solicitudes' && vals[k][col.func_id] !== u.func_id) continue; // solo las propias
       if (u.role === 'docente' && t === 'ausencias' && String(vals[k][col.cobertura] || '').indexOf(':"' + u.func_id + '"') < 0) { // solo los reemplazos que le tocan a esta persona
         if (since > 0) out.push({ id: obj.id, _del: 1 }); continue; }
@@ -369,8 +403,57 @@ function sincronizar_(ops, since, u) {
     }
     if (out.length) changes[t] = out;
   });
-  if (ops.length) { SpreadsheetApp.flush(); nuevas.REV = String(rev); nuevas.ULTIMA = String(Date.now()); props.setProperties(nuevas); }
-  return { ok: true, rev: rev, externo: Number(all.EXTERNO) || 0, respaldo: Number(all.RESPALDO) || 0, role: u.role, email: u.email, yo: u.func_id || '', changes: changes };
+  // Compatibilidad temporal pre-migrarV2(): si todavía existe 09_Cumpleanos en la Hoja, leerla.
+  var shCum = ss.getSheetByName('09_Cumpleanos');
+  if (shCum && shCum.getLastRow() > 1 && u.role !== 'docente') {
+    var cv = shCum.getDataRange().getDisplayValues(), ch = cv[0], cc = {}, cout = []; ch.forEach(function (x, i) { cc[x] = i; });
+    for (var cr = 1; cr < cv.length; cr++) {
+      var crr = cc._rev != null ? (Number(cv[cr][cc._rev]) || 0) : 1;
+      if (crr <= desde || !cv[cr][cc.id]) continue;
+      if (cc._del != null && cv[cr][cc._del]) { if (since === 0) continue; cout.push({ id: cv[cr][cc.id], _del: 1 }); continue; }
+      var cobj = {}; ['id', 'nombre', 'dia', 'mes', 'func_id'].forEach(function (k) { if (cc[k] != null && cv[cr][cc[k]] !== '') cobj[k] = cv[cr][cc[k]]; });
+      cout.push(cobj);
+    }
+    if (cout.length) changes.cumpleanos = cout;
+  }
+  var ack = [], fallidas = [];
+  if (ops.length) {
+    SpreadsheetApp.flush();
+    Object.keys(verif).forEach(function (t) {
+      var v = verif[t];
+      v.absent.forEach(function (a) { ack.push(a); });
+      var ids = Object.keys(v.byId);
+      if (!ids.length) return;
+      var minR = Infinity, maxR = 0;
+      ids.forEach(function (id) { var rIdx = v.byId[id].rowIdx; if (rIdx < minR) minR = rIdx; if (rIdx > maxR) maxR = rIdx; });
+      var leidas = null;
+      if (!(ids.length <= 15 && (maxR - minR) > 60)) leidas = v.sh.getRange(minR, 1, maxR - minR + 1, v.head.length).getDisplayValues();
+      ids.forEach(function (id) {
+        var it = v.byId[id];
+        var actual = leidas ? leidas[it.rowIdx - minR] : v.sh.getRange(it.rowIdx, 1, 1, v.head.length).getDisplayValues()[0];
+        var okFila = !!(actual && normVerif_(actual[v.col.id]) === it.id &&
+          String(actual[v.col._rev] || '') === String(rev) &&
+          Boolean(actual[v.col._del]) === Boolean(it.del));
+        if (okFila && !it.del && it.expected) {
+          Object.keys(it.expected).forEach(function (cIdx) {
+            if (normVerif_(actual[cIdx]) !== it.expected[cIdx]) okFila = false;
+          });
+        }
+        if (okFila) {
+          if (it.opIds.length) it.opIds.forEach(function (oid) { ack.push({ opId: oid, t: t, id: it.id, rev: rev }); });
+          else ack.push({ opId: '', t: t, id: it.id, rev: rev });
+        } else {
+          fallidas.push({ t: t, id: it.id });
+        }
+      });
+    });
+    if (fallidas.length) {
+      console.error('verificacion fallida', JSON.stringify(fallidas));
+      return { ok: false, code: 500, verified: false, error: 'La Hoja de Google no confirmó el guardado de ' + fallidas.length + ' cambio(s). Se reintentará automáticamente.' };
+    }
+    nuevas.REV = String(rev); nuevas.ULTIMA = String(Date.now()); props.setProperties(nuevas);
+  }
+  return { ok: true, rev: rev, verified: true, ack: ops.length ? ack : [], externo: Number(all.EXTERNO) || 0, respaldo: Number(all.RESPALDO) || 0, role: u.role, email: u.email, yo: u.func_id || '', changes: changes };
 }
 
 /** Texto plano acotado; neutraliza valores que Sheets interpretaría como fórmula. */
@@ -378,6 +461,10 @@ function limpiar_(v) {
   if (v == null) return '';
   var s = String(v).slice(0, MAX_CELDA);
   return /^[=+@]/.test(s) ? "'" + s : s;
+}
+function normVerif_(v) {
+  var s = String(v == null ? '' : v);
+  return s.charAt(0) === "'" ? s.slice(1) : s;
 }
 
 function autenticar_(token) {
@@ -410,7 +497,7 @@ function usuarioDe_(email) {
   if (['admin', 'editor', 'lector', 'docente'].indexOf(r) < 0) r = '';
   if (fid.indexOf('@') > 0) fid = persona_(fid, correos_(ss)); // en `usuarios` la ficha puede escribirse con el correo
   var sf = ss.getSheetByName(HOJAS.funcionarios);
-  if (sf && (!r || (r === 'docente' && !fid))) { // nómina: correo → ficha
+  if (sf && (!r || !fid)) { // nómina: correo → ficha (para docentes y también admin/editor/lector sin func_id manual)
     var fv = sf.getDataRange().getDisplayValues(), fh = fv[0], ie = fh.indexOf('email'), ii = fh.indexOf('id'), id = fh.indexOf('_del');
     if (ie >= 0) for (var n = 1; n < fv.length; n++) if (!(id >= 0 && fv[n][id]) && String(fv[n][ie]).trim().toLowerCase() === email) { fid = fv[n][ii]; if (!r) r = 'docente'; break; }
   }
@@ -427,6 +514,443 @@ function purgarEliminados() {
     var sh = ss.getSheetByName(HOJAS[t]), vals = sh.getDataRange().getDisplayValues(), d = vals[0].indexOf('_del');
     for (var r = vals.length - 1; r >= 1; r--) if (vals[r][d]) sh.deleteRow(r + 1);
   });
+}
+
+// ---------- Migración v2 de la estructura de Gestión-BD (idempotente, sin PII, con respaldo obligatorio previo) ----------
+var CICLOS_V2 = ['E-Parvularia', 'Primer-Ciclo', 'Segundo-Ciclo', 'E-Media'];
+var EST_V2 = ['Docente', 'Asistente', 'Gestión'];
+var PARTICULAS_V2 = { san: 1, santa: 1, de: 1, del: 1, la: 1, las: 1, los: 1, van: 1, von: 1, mac: 1, mc: 1 };
+var SALA_ALIAS_V2 = {
+  'SALA-SALACOORDINACINDEP': 'SALA-SALACOORDINACIN',
+  'SALA-GIMNASIOSALADEPTO': 'SALA-GIMNASIOSALA',
+  'SALA-BIBLIOTECASALADEPT': 'SALA-BIBLIOTECAMATRIZ',
+  'SALA-BIBLIOTECASALACONS': 'SALA-BIBLIOTECAMATRIZ',
+  'SALA-SALADEPTOHISTORIA': 'SALA-SALADEPARTAMENTO',
+  'SALA-SALADEPTOINGLS': 'SALA-SALADEPARTAMENTO',
+  'SALA-SALAARTESMSICA': 'SALA-SALADEPARTAMENTO',
+  'SALA-SALAPIEMATRIZ': 'SALA-SALAPIE',
+  'SALA-SALAPIESALANT': 'SALA-SALAPIE',
+  'SALA-SALACICLOMENORPIE': 'SALA-AULARECURSOSCICLOM'
+};
+function normV2_(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[º°ª]/g, '°').replace(/\s+/g, ' ').trim();
+}
+function tituloV2_(s) {
+  return String(s || '').toLowerCase().replace(/(^|[\s.\-\/(])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); });
+}
+function normCicloV2_(s) {
+  var k = normV2_(s); if (!k) return '';
+  for (var i = 0; i < CICLOS_V2.length; i++) if (normV2_(CICLOS_V2[i]) === k) return CICLOS_V2[i];
+  if (/parvul|nt[12]|pre\s*k|kinder/.test(k)) return 'E-Parvularia';
+  if (/^(1|primer)\b|1°\s*ciclo/.test(k)) return 'Primer-Ciclo';
+  if (/^(2|segundo)\b|2°\s*ciclo/.test(k)) return 'Segundo-Ciclo';
+  if (/media|\be[.\-\s]*m\b/.test(k)) return 'E-Media';
+  return '';
+}
+function ciclosListaV2_(v) {
+  var out = [];
+  String(v || '').split(',').forEach(function (p) { var c = normCicloV2_(p); if (c && out.indexOf(c) < 0) out.push(c); });
+  return out.sort(function (a, b) { return CICLOS_V2.indexOf(a) - CICLOS_V2.indexOf(b); }).join(',');
+}
+function estamentosV2_(v) {
+  var out = [];
+  String(v || '').split(',').forEach(function (x) {
+    var k = /docente/i.test(x) ? 'Docente' : /pie|asist/i.test(x) ? 'Asistente' : /gesti/i.test(x) ? 'Gestión' : '';
+    if (k && out.indexOf(k) < 0) out.push(k);
+  });
+  return out.sort(function (a, b) { return EST_V2.indexOf(a) - EST_V2.indexOf(b); }).join(',');
+}
+function juntarPartV2_(w) {
+  var out = [], pre = '';
+  for (var i = 0; i < w.length; i++) {
+    if (PARTICULAS_V2[normV2_(w[i])]) { pre += w[i] + ' '; continue; }
+    out.push(pre + w[i]); pre = '';
+  }
+  if (pre) out.push(pre.trim());
+  return out;
+}
+function splitNombreV2_(rawNombre, estamento, email, cumNombre) {
+  var s0 = String(rawNombre || '').trim();
+  if (!s0) return { nombres: '', apellidos: '' };
+  var s = s0 === s0.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(s0) ? tituloV2_(s0) : s0.replace(/\s+/g, ' ');
+  var p = juntarPartV2_(s.split(/\s+/).filter(Boolean));
+  if (p.length < 2) return { nombres: s, apellidos: '' };
+  var norms = p.map(function (t) { return normV2_(t).split(' ').pop(); });
+  var inv = null;
+  var em = String(email || '').trim().toLowerCase();
+  if (em.indexOf('@') > 0) {
+    var loc = normV2_(em.split('@')[0]), parts = loc.split(/[._-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+      var eNom = parts[0], hitF = norms[0].indexOf(eNom.slice(0, 4)) >= 0 || eNom.indexOf(norms[0].slice(0, 4)) >= 0;
+      var hitB = norms.slice(Math.floor(p.length / 2)).some(function (x) { return x.indexOf(eNom.slice(0, 4)) >= 0 || eNom.indexOf(x.slice(0, 4)) >= 0; });
+      if (hitB && !hitF) inv = true;
+      else if (hitF && !hitB) inv = false;
+    }
+  }
+  if (inv === null && cumNombre) {
+    var cFirst = normV2_(String(cumNombre).trim().split(/\s+/)[0]);
+    if (cFirst && cFirst.length >= 2) {
+      var cF = norms[0] === cFirst || norms[0].indexOf(cFirst) === 0;
+      var cB = norms.slice(1).some(function (x) { return x === cFirst || x.indexOf(cFirst) === 0; });
+      if (cB && !cF) inv = true;
+      else if (cF && !cB) inv = false;
+    }
+  }
+  if (inv === null) inv = /docente/i.test(estamento || '');
+  var nAp = p.length >= 3 ? 2 : 1;
+  return inv
+    ? { nombres: p.slice(nAp).join(' '), apellidos: p.slice(0, nAp).join(' ') }
+    : { nombres: p.slice(0, p.length - nAp).join(' '), apellidos: p.slice(p.length - nAp).join(' ') };
+}
+function minsV2_(s) { var m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; }
+function leerHojaObjsV2_(sh) {
+  if (!sh || sh.getLastRow() < 1) return [];
+  var vals = sh.getDataRange().getDisplayValues(), h = vals[0], out = [];
+  for (var r = 1; r < vals.length; r++) {
+    var o = {}; var hay = false;
+    for (var c = 0; c < h.length; c++) {
+      var k = String(h[c] || '').trim(); if (!k) continue;
+      var v = vals[r][c] == null ? '' : String(vals[r][c]);
+      if (v !== '') hay = true;
+      o[k] = v.charAt(0) === "'" ? v.slice(1) : v;
+    }
+    if (hay) out.push(o);
+  }
+  return out;
+}
+function escribirHojaV2_(ss, nombreHoja, cols, rows) {
+  var sh = ss.getSheetByName(nombreHoja) || ss.insertSheet(nombreHoja);
+  var aoa = [cols].concat(rows.map(function (r) { return cols.map(function (c) { return limpiar_(r[c] == null ? '' : r[c]); }); }));
+  if (sh.getLastRow() > 0 || sh.getLastColumn() > 0) sh.clearContents();
+  if (sh.getMaxRows() < aoa.length) sh.insertRowsAfter(sh.getMaxRows(), aoa.length - sh.getMaxRows());
+  if (sh.getMaxColumns() < cols.length) sh.insertColumnsAfter(sh.getMaxColumns(), cols.length - sh.getMaxColumns());
+  sh.getRange(1, 1, aoa.length, cols.length).setNumberFormat('@').setValues(aoa);
+  sh.getRange(1, 1, 1, cols.length).setFontWeight('bold');
+  sh.setFrozenRows(1);
+}
+function escribirSiCambioV2_(ss, nombreHoja, cols, rows, rev) {
+  var sh = ss.getSheetByName(nombreHoja);
+  if (sh && sh.getLastRow() >= 1) {
+    var oldRows = leerHojaObjsV2_(sh);
+    var oldH = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0];
+    var sameH = oldH.length === cols.length && cols.every(function (c, i) { return String(oldH[i] || '').trim() === c; });
+    var normCell = function (v) { return String(limpiar_(v == null ? '' : v)).replace(/^'/, ''); };
+    if (sameH && oldRows.length === rows.length) {
+      var diffIdx = [];
+      for (var i = 0; i < rows.length; i++) {
+        var changed = false;
+        for (var j = 0; j < cols.length; j++) {
+          var c = cols[j];
+          if (c === '_rev') continue;
+          var a = String(oldRows[i][c] == null ? '' : oldRows[i][c]).replace(/^'/, '');
+          var b = normCell(rows[i][c]);
+          if (a !== b) { changed = true; break; }
+        }
+        if (changed) diffIdx.push(i);
+      }
+      if (!diffIdx.length) return false;
+      for (var k = 0; k < rows.length; k++) {
+        if (rows[k]._rev == null || rows[k]._rev === '') rows[k]._rev = oldRows[k]._rev || '';
+      }
+      diffIdx.forEach(function (i) { rows[i]._rev = String(rev); });
+      escribirHojaV2_(ss, nombreHoja, cols, rows);
+      return true;
+    }
+  }
+  rows.forEach(function (r) { r._rev = String(rev); });
+  escribirHojaV2_(ss, nombreHoja, cols, rows);
+  return true;
+}
+function stripCursoPrefixV2_(detalle, cursoId) {
+  var d = String(detalle || '').trim(), cid = normV2_(cursoId);
+  if (!d || !cid) return d;
+  var sep = /\s*[·\-–:|]\s*/.exec(d);
+  if (sep && normV2_(d.slice(0, sep.index)) === cid) {
+    var r1 = d.slice(sep.index + sep[0].length).trim();
+    if (r1) return r1;
+  }
+  var toks = cid.split(' '), dt = d.split(/\s+/);
+  if (dt.length > toks.length && normV2_(dt.slice(0, toks.length).join(' ')) === cid) {
+    var r2 = dt.slice(toks.length).join(' ').replace(/^[·\-–:|]+\s*/, '').trim();
+    if (r2) return r2;
+  }
+  return d;
+}
+/**
+ * Migración única de Gestión-BD al esquema v2:
+ * - Respaldo previo obligatorio en «SIG-UTP Respaldos» (si falla, aborta sin modificar).
+ * - Conserva TODAS las filas con _del = 1 intactas.
+ * - Absorbe 09_Cumpleanos → 04_Funcionarios.cumpleanos y separa nombres/apellidos.
+ * - Agrega profesor_pie_id en 06_Cursos, encargado_id en 05_Espacios, responsable_id en Proyectos/Tareas.
+ * - Repara sala_id y participantes_ids de 07_Matriz_Fija_Semanal y salas/prefijos de 08_Bloques_Docentes (sin reclasificar bloques CLASE sin curso_id).
+ * - Completa espacio_id y cursos desde líneas con "|" de 02_Eventos_Calendario.
+ * - Vincula usuarios sin func_id vía correo de 04_Funcionarios y elimina 09_Cumpleanos y hojas VISTA_*.
+ */
+function migrarV2() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), props = PropertiesService.getScriptProperties();
+    var rev = Math.max(1, Number(props.getProperty('REV')) || 0) + 1;
+    // 1) Respaldo obligatorio antes de cualquier edición
+    crearCopiaRespaldo_(ss, 'pre-migrarV2');
+    var rep = { func: 0, cum: 0, esp: 0, cur: 0, curPieInf: 0, mat: 0, matSala: 0, matPart: 0, blqSala: 0, blqPref: 0, evEsp: 0, pry: 0, tar: 0, usr: 0, hojasDel: [] };
+    var changedTabs = {};
+
+    // 2) Leer 09_Cumpleanos (si existe) para incorporarlo en 04_Funcionarios
+    var shCum = ss.getSheetByName('09_Cumpleanos'), cumPorId = {}, cumPorNom = {};
+    if (shCum) {
+      leerHojaObjsV2_(shCum).forEach(function (c) {
+        if (c._del) return;
+        var d = Number(c.dia), m = Number(c.mes);
+        if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return;
+        var md = ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2);
+        var rec = { md: md, nombre: String(c.nombre || '').trim() };
+        if (c.func_id) cumPorId[c.func_id] = rec;
+        if (c.nombre) cumPorNom[normV2_(c.nombre)] = rec;
+      });
+    }
+
+    // 3) Migrar 04_Funcionarios (conservando filas _del)
+    var shFunc = ss.getSheetByName(HOJAS.funcionarios), funcRows = leerHojaObjsV2_(shFunc);
+    var oldNomPorId = {}, fIdx = {}, mailToId = {}, depPorNorm = {};
+    funcRows.forEach(function (f) {
+      if (f.nombre) oldNomPorId[f.id] = f.nombre;
+      var cRec = cumPorId[f.id] || (f.nombre ? cumPorNom[normV2_(f.nombre)] : null);
+      if (!f._del) {
+        if (!f.cumpleanos && cRec) { f.cumpleanos = cRec.md; rep.cum++; }
+        if (!f.nombres && !f.apellidos && f.nombre) {
+          var sp = splitNombreV2_(f.nombre, f.estamento, f.email, cRec ? cRec.nombre : '');
+          f.nombres = sp.nombres; f.apellidos = sp.apellidos;
+        }
+        if (f.estamento) f.estamento = estamentosV2_(f.estamento);
+        if (f.ciclo) f.ciclo = ciclosListaV2_(f.ciclo);
+        if (f.cubre_ciclos) f.cubre_ciclos = ciclosListaV2_(f.cubre_ciclos);
+        rep.func++;
+        var full = [f.nombres, f.apellidos].filter(Boolean).join(' ').trim();
+        if (full) fIdx[normV2_(full)] = f.id;
+        if (f.nombre) fIdx[normV2_(f.nombre)] = f.id;
+        if (f.apellidos && f.nombres) fIdx[normV2_(f.apellidos + ' ' + f.nombres)] = f.id;
+        if (f.email) mailToId[String(f.email).trim().toLowerCase()] = f.id;
+        var dep = normV2_(f.departamento);
+        if (dep) (depPorNorm[dep] = depPorNorm[dep] || []).push(f.id);
+      } else {
+        if (!f.nombres && !f.apellidos && f.nombre) {
+          var spd = splitNombreV2_(f.nombre, f.estamento, f.email, '');
+          f.nombres = spd.nombres; f.apellidos = spd.apellidos;
+        }
+      }
+    });
+    if (shFunc && escribirSiCambioV2_(ss, HOJAS.funcionarios, TABLAS.funcionarios.concat(META), funcRows, rev)) changedTabs.funcionarios = true;
+
+    var shortAmb = {};
+    funcRows.forEach(function (f) {
+      if (f._del) return;
+      var n1 = juntarPartV2_(String(f.nombres || '').trim().split(/\s+/).filter(Boolean))[0] || '';
+      var a1 = juntarPartV2_(String(f.apellidos || '').trim().split(/\s+/).filter(Boolean))[0] || '';
+      var k = normV2_(n1 + ' ' + a1);
+      if (k) shortAmb[k] = shortAmb.hasOwnProperty(k) ? null : f.id;
+    });
+    var resolveFunc = function (val) {
+      var s = String(val || '').trim(); if (!s) return '';
+      if (/^F\d+$/.test(s)) return s;
+      var k = normV2_(s);
+      if (s.indexOf('@') > 0 && mailToId[s.toLowerCase()]) return mailToId[s.toLowerCase()];
+      return fIdx[k] || shortAmb[k] || '';
+    };
+    var fPorId = {}; funcRows.forEach(function (f) { if (!f._del) fPorId[f.id] = f; });
+    var esProfPieF = function (f) { return !!(f && /educadora diferencial|profesor.*diferencial|docente.*pie/i.test(f.cargo || '')); };
+
+    // 4) Migrar 05_Espacios_Edificios
+    var shEsp = ss.getSheetByName(HOJAS.espacios), espRows = leerHojaObjsV2_(shEsp);
+    var espActivos = {}, espPorNom = {};
+    espRows.forEach(function (s) {
+      if (!s._del) {
+        if (!s.encargado_id && s.encargado) s.encargado_id = resolveFunc(s.encargado);
+        espActivos[s.id] = s;
+        if (s.nombre) espPorNom[normV2_(s.nombre)] = s.id;
+        rep.esp++;
+      }
+    });
+    if (shEsp && escribirSiCambioV2_(ss, HOJAS.espacios, TABLAS.espacios.concat(META), espRows, rev)) changedTabs.espacios = true;
+
+    // 5) Leer 08_Bloques_Docentes (para cálculo CODOC y luego limpieza)
+    var shBlq = ss.getSheetByName(HOJAS.bloques), blqRows = leerHojaObjsV2_(shBlq);
+    var codocMin = {};
+    blqRows.forEach(function (b) {
+      if (b._del || b.tipo !== 'CODOC' || !b.curso_id || !b.func_id) return;
+      var a = minsV2_(b.ini), c = minsV2_(b.fin); if (!(c > a)) return;
+      codocMin[b.curso_id] = codocMin[b.curso_id] || {};
+      codocMin[b.curso_id][b.func_id] = (codocMin[b.curso_id][b.func_id] || 0) + (c - a);
+    });
+
+    // 6) Migrar 06_Cursos (profesor_pie_id + normalizar ciclos + limpiar columnas texto)
+    var shCur = ss.getSheetByName(HOJAS.cursos), curRows = leerHojaObjsV2_(shCur);
+    curRows.forEach(function (c) {
+      if (!c._del) {
+        c.ciclo = normCicloV2_(c.ciclo) || c.ciclo;
+        if (!c.profesor_jefe_id && c.profesor_jefe) c.profesor_jefe_id = resolveFunc(c.profesor_jefe);
+        if (!c.equipo_pie_ids && c.equipo_pie) {
+          c.equipo_pie_ids = String(c.equipo_pie).split(',').map(resolveFunc).filter(Boolean).join(',');
+        }
+        var eq = String(c.equipo_pie_ids || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+        if (!c.profesor_pie_id) {
+          var hrs = codocMin[c.id] || {};
+          var enEq = eq.filter(function (fid) { return esProfPieF(fPorId[fid]); });
+          var cand = enEq.length ? enEq : Object.keys(hrs).filter(function (fid) { return esProfPieF(fPorId[fid]); });
+          if (cand.length) {
+            cand.sort(function (a, b) { return (hrs[b] || 0) - (hrs[a] || 0) || a.localeCompare(b); });
+            c.profesor_pie_id = cand[0];
+            rep.curPieInf++;
+          }
+        }
+        if (c.profesor_pie_id) {
+          c.equipo_pie_ids = eq.filter(function (fid) { return fid !== c.profesor_pie_id; }).join(',');
+        }
+        rep.cur++;
+      }
+    });
+    if (shCur && escribirSiCambioV2_(ss, HOJAS.cursos, TABLAS.cursos.concat(META), curRows, rev)) changedTabs.cursos = true;
+
+    // 7) Migrar 07_Matriz_Fija_Semanal (salas + participantes_ids)
+    var shMat = ss.getSheetByName(HOJAS.matriz), matRows = leerHojaObjsV2_(shMat);
+    matRows.forEach(function (m) {
+      if (!m._del) {
+        if (m.sala_id && !espActivos[m.sala_id]) {
+          var ns = SALA_ALIAS_V2[m.sala_id] && espActivos[SALA_ALIAS_V2[m.sala_id]] ? SALA_ALIAS_V2[m.sala_id] : '';
+          if (ns) { m.sala_id = ns; rep.matSala++; }
+        }
+        if (!m.participantes_ids) {
+          var ids = [];
+          if (m.participantes) {
+            ids = String(m.participantes).split(/[,;]/).map(resolveFunc).filter(Boolean);
+          }
+          if (!ids.length && m.categoria === 'REUNION_FIJA') {
+            var gNorm = normV2_(m.grupo), tNorm = normV2_(m.titulo);
+            Object.keys(depPorNorm).forEach(function (dk) {
+              if (dk.length >= 4 && (gNorm === dk || tNorm.indexOf(dk) >= 0)) {
+                depPorNorm[dk].forEach(function (fid) { if (ids.indexOf(fid) < 0) ids.push(fid); });
+              }
+            });
+          }
+          if (ids.length) { m.participantes_ids = ids.join(','); rep.matPart++; }
+        }
+        rep.mat++;
+      }
+    });
+    if (shMat && escribirSiCambioV2_(ss, HOJAS.matriz, TABLAS.matriz.concat(META), matRows, rev)) changedTabs.matriz = true;
+
+    // 8) Migrar 08_Bloques_Docentes (reparar sala_id y quitar prefijo curso_id; NO tocar bloques CLASE sin curso_id)
+    var comedorId = '';
+    Object.keys(espActivos).forEach(function (id) { if (!comedorId && /comedor|casino/i.test(espActivos[id].nombre)) comedorId = id; });
+    blqRows.forEach(function (b) {
+      if (!b._del) {
+        if (b.sala_id && !espActivos[b.sala_id]) {
+          var al = SALA_ALIAS_V2[b.sala_id];
+          b.sala_id = (al && espActivos[al]) ? al : (/comedor|casino/i.test(b.sala_id) ? comedorId : '');
+          rep.blqSala++;
+        }
+        if (b.curso_id && b.detalle) {
+          var limpio = stripCursoPrefixV2_(b.detalle, b.curso_id);
+          if (limpio !== b.detalle) { b.detalle = limpio; rep.blqPref++; }
+        }
+      }
+    });
+    if (shBlq && escribirSiCambioV2_(ss, HOJAS.bloques, TABLAS.bloques.concat(META), blqRows, rev)) changedTabs.bloques = true;
+
+    // 9) Migrar 02_Eventos_Calendario (extraer espacio_id y cursos de detalle con "|")
+    var shEv = ss.getSheetByName(HOJAS.eventos), evRows = leerHojaObjsV2_(shEv);
+    evRows.forEach(function (e) {
+      if (!e._del && e.detalle) {
+        var esps = String(e.espacio_id || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return espActivos[x]; });
+        var curs = [];
+        String(e.detalle).split(/\r?\n/).forEach(function (lin) {
+          var ps = lin.split('|'); if (ps.length < 3) return;
+          var cur = String(ps[1] || '').trim(), lug = String(ps[3] || '').trim();
+          if (cur && curs.indexOf(cur) < 0) curs.push(cur);
+          if (lug) {
+            var eid = espPorNom[normV2_(lug)] || (espActivos[lug] ? lug : '');
+            if (eid && esps.indexOf(eid) < 0) esps.push(eid);
+          }
+        });
+        var ne = esps.join(',');
+        if (ne && ne !== (e.espacio_id || '')) { e.espacio_id = ne; rep.evEsp++; }
+        if (!e.cursos && curs.length) e.cursos = curs.join(', ');
+      }
+    });
+    if (shEv && escribirSiCambioV2_(ss, HOJAS.eventos, TABLAS.eventos.concat(META), evRows, rev)) changedTabs.eventos = true;
+
+    // 10) Migrar 10_Proyectos y 11_Tareas (responsable → responsable_id)
+    [['proyectos', 'pry'], ['tareas', 'tar']].forEach(function (par) {
+      var t = par[0], k = par[1], sh = ss.getSheetByName(HOJAS[t]); if (!sh) return;
+      var rows = leerHojaObjsV2_(sh);
+      rows.forEach(function (r) {
+        if (!r._del) { if (!r.responsable_id && r.responsable) r.responsable_id = resolveFunc(r.responsable); rep[k]++; }
+      });
+      if (escribirSiCambioV2_(ss, HOJAS[t], TABLAS[t].concat(META), rows, rev)) changedTabs[t] = true;
+    });
+
+    // 11) Vincular usuarios.func_id desde 04_Funcionarios.email
+    var shUsr = ss.getSheetByName('usuarios');
+    if (shUsr && shUsr.getLastRow() > 1) {
+      var uVals = shUsr.getDataRange().getDisplayValues(), uh = uVals[0];
+      var iuE = uh.indexOf('email'), iuF = uh.indexOf('func_id'), uCam = false;
+      if (iuE >= 0 && iuF >= 0) {
+        for (var ur = 1; ur < uVals.length; ur++) {
+          var em = String(uVals[ur][iuE] || '').trim().toLowerCase();
+          if (em && !uVals[ur][iuF] && mailToId[em]) { uVals[ur][iuF] = mailToId[em]; rep.usr++; uCam = true; }
+        }
+        if (uCam) shUsr.getRange(1, 1, uVals.length, uh.length).setNumberFormat('@').setValues(uVals);
+      }
+    }
+
+    // 12) Actualizar LEEME y eliminar hojas 09_Cumpleanos y VISTA_*
+    var shLee = ss.getSheetByName('LEEME');
+    if (shLee) {
+      var leeAoa = [
+        ['GESTIÓN · BASE DE DATOS UNIFICADA (v2)', ''], ['', ''],
+        ['01_Semanas_Clases', 'Semanas lectivas (LECTIVA / RECESO).'],
+        ['02_Eventos_Calendario', 'Eventos y detalle horario. espacio_id referencia a 05_Espacios_Edificios.'],
+        ['03_Ausencias_Reemplazos', 'Ausencias y reemplazos (cobertura en JSON).'],
+        ['04_Funcionarios', 'Nómina: nombres, apellidos, estamento, cumpleanos (MM-DD), ciclos (E-Parvularia, Primer-Ciclo, Segundo-Ciclo, E-Media).'],
+        ['05_Espacios_Edificios', 'Espacios con encargado_id (ficha de 04_Funcionarios).'],
+        ['06_Cursos', 'Cursos con profesor_jefe_id, profesor_pie_id y equipo_pie_ids.'],
+        ['07_Matriz_Fija_Semanal', 'Actividades permanentes con participantes_ids separados por coma.'],
+        ['08_Bloques_Docentes', 'Bloques horarios. Heredan sala_id del curso salvo excepción.'],
+        ['10_Proyectos', 'Proyectos PME con responsable_id.'],
+        ['11_Tareas', 'Tareas PME con responsable_id.'],
+        ['12_Reservas', 'Reservas de espacios docentes.'],
+        ['13_Cursos_Sin_Clases', 'Días o tramos sin clases.'],
+        ['14_Solicitudes', 'Solicitudes de permiso docentes.']
+      ];
+      var leeSame = shLee.getLastRow() === leeAoa.length && shLee.getLastColumn() >= 2 &&
+        JSON.stringify(shLee.getRange(1, 1, leeAoa.length, 2).getDisplayValues()) === JSON.stringify(leeAoa);
+      if (!leeSame) {
+        shLee.clearContents();
+        if (shLee.getMaxRows() < leeAoa.length) shLee.insertRowsAfter(shLee.getMaxRows(), leeAoa.length - shLee.getMaxRows());
+        if (shLee.getMaxColumns() < 2) shLee.insertColumnsAfter(shLee.getMaxColumns(), 2 - shLee.getMaxColumns());
+        shLee.getRange(1, 1, leeAoa.length, 2).setNumberFormat('@').setValues(leeAoa);
+        changedTabs._leeme = true;
+      }
+    }
+    ss.getSheets().slice().forEach(function (s) {
+      var n = s.getName();
+      if (n === '09_Cumpleanos' || /^VISTA_/i.test(n)) { rep.hojasDel.push(n); ss.deleteSheet(s); }
+    });
+
+    // 13) Sincronizar metadatos y avisar a clientes conectados
+    var huboCambios = Object.keys(changedTabs).length > 0;
+    if (huboCambios || rep.usr > 0 || rep.hojasDel.length > 0) {
+      props.setProperty('REV', String(rev));
+      instalar();
+      var pFin = { REV: String(rev), EXTERNO: String((Number(props.getProperty('EXTERNO')) || 0) + 1), ULTIMA: String(Date.now()) };
+      Object.keys(TABLAS).forEach(function (t) { pFin['REV_' + t] = String(rev); });
+      props.setProperties(pFin);
+    }
+    SpreadsheetApp.flush();
+    Logger.log('migrarV2 completada: ' + JSON.stringify(rep));
+    return rep;
+  } finally { lock.releaseLock(); }
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

@@ -35,7 +35,15 @@ export async function pdfSemana(l) {
   // ---- contenido: burbujas = { k, t (título), h (hora), ls: [{ sub } | { b, x }] } ----
   const horaEnT = e => e.hora && txt(e.titulo).includes(String(e.hora).slice(0, 5));
   const det = d => L.parseDetalle(d).map(i => i.sub !== undefined ? { sub: txt(i.sub) } : { b: txt((i.hora || '').replace('-', '-')), x: txt(L.textoItem(i)) });
-  const burbuja = (k, e) => ({ k, t: txt(e.titulo), h: e.hora && !horaEnT(e) ? txt(e.hora) : '', ls: [...([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).length ? [{ b: '', x: txt([e.cursos, L.nombreEspacio(e.espacio_id)].filter(Boolean).join(' · ')) }] : []), ...det(e.detalle)] });
+  const curEv = e => String(e.cursos || '').split(',').map(x => x.trim()).filter(Boolean).map(L.nombreCurso).join(', ');
+  const lugEv = e => [...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)).filter(Boolean))].join(', ');
+  const burbuja = (k, e) => {
+    const hasDet = !!String(e.detalle || '').trim();
+    const d0 = hasDet ? L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora) : null, h0 = String(e.hora || '').trim();
+    const h = h0 && !horaEnT(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? txt(h0) : '';
+    const ex = !hasDet ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : '';
+    return { k, t: txt(e.titulo), h, ls: [...(ex ? [{ b: '', x: txt(ex) }] : []), ...det(e.detalle)] };
+  };
   const grupo = (k, t, ls) => ls.length ? [{ k, t, ls }] : [];
   const deEv = e => [{ b: e.hora && !horaEnT(e) ? txt(e.hora) : '', x: txt(e.titulo) }, ...det(e.detalle)];
   const deMat = (m, quita) => ({ b: m.ini, x: txt(quita ? m.titulo.replace(quita, '') : m.titulo) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') });
@@ -46,11 +54,14 @@ export async function pdfSemana(l) {
     if (barra === 'INFO') return [...grupo('nota', '', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
     if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
     const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
-    const R = L.reunionesDia(f, evs), lineaFija = (e, m) => !e.hora && !e.espacio_id && !e.detalle && m ? [{ b: `${m.ini}-${m.fin}`, x: m.sala_id ? `(${txt(L.nombreEspacio(m.sala_id))})` : '' }] : [];
-    // reuniones: la de la semana (consejo, lineal o cambiada solo ese día) es su propia burbuja; la fija que cambia no se repite
-    const reus = L.ORDEN_REU.flatMap(([t, nombre]) => { const k = t === 'PIE' ? 'pie' : 'func'; return [...R.reu.filter(x => x.tipo === t).map(x => { const u = burbuja(KS[L.seccionDe(x.e)] || k, x.e); u.ls = [...lineaFija(x.e, x.fija), ...u.ls]; return u; }),
-      ...grupo(k, nombre, R.fijas.filter(m => L.tipoReunion(m) === t).map(m => ({ b: m.ini, x: txt(L.tituloFija(m)) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') })))]; });
-    return [...R.otros.map(e => burbuja(KS[L.seccionDe(e)] || 'func', e)), ...reus, ...grupo('ext', 'Externas', de('EXTERNA').flatMap(deEv))];
+    const lineaFija = (e, m) => !e.hora && !e.espacio_id && !String(e.detalle || '').trim() && m ? [{ b: `${m.ini}-${m.fin}`, x: m.sala_id ? `(${txt(L.nombreEspacio(m.sala_id))})` : '' }] : [];
+    // bloques de funcionarios ordenados cronológicamente (actividades, reuniones de la semana y fijas)
+    const funs = L.bloquesFuncionarios(f, evs).flatMap(b => {
+      if (b.kind === 'otro') return [burbuja(KS[L.seccionDe(b.e)] || 'func', b.e)];
+      if (b.kind === 'reu') { const u = burbuja(KS[L.seccionDe(b.e)] || (b.tipo === 'PIE' ? 'pie' : 'func'), b.e); u.ls = [...lineaFija(b.e, b.fija), ...u.ls]; return [u]; }
+      return grupo(b.tipo === 'PIE' ? 'pie' : 'func', b.nombre, b.items.map(m => ({ b: m.ini, x: txt(L.tituloFija(m)) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') })));
+    });
+    return [...funs, ...grupo('ext', 'Externas', de('EXTERNA').flatMap(deEv))];
   }) })).filter(f => f.barra === 'ESTUDIANTES' || f.barra === 'FUNCIONARIOS' || f.cells.some(c => c.length)); // información, reforzamiento y talleres: solo si hay
   { const t = filas.find(f => f.barra === 'TAL'); if (t && !filas.some(f => f.barra === 'REF')) t.nombre = 'Talleres y reforzamientos'; }
 

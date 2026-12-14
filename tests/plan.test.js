@@ -25,7 +25,7 @@ const jwt = email => ['x', Buffer.from(JSON.stringify({ aud: CID, iss: 'https://
   // lector: sin botones de edición
   const C = await sesion('lector@colegio.test'); await sincronizado(C); await C.goto(U + '/#plan'); await C.waitForSelector('tr.gt'); assert.equal(await C.locator('[data-a=plan-tar-n]').count(), 0); console.log('✓ lector ve la Gantt sin poder editar');
   // escritura externa (como la haría un asistente por la API de Sheets) → la app la detecta y descarga todo
-  await fetch(U + '/__tarea-externa', { method: 'POST', body: JSON.stringify({ id: 'TA-EXT-1', proyecto_id: HP[1][0], titulo: 'Tarea escrita desde fuera', responsable: 'Esteban Aburto', inicio: '2026-11-24', fin: '2026-11-24', hito: 'NO', estado: 'PENDIENTE' }) });
+  await fetch(U + '/__tarea-externa', { method: 'POST', body: JSON.stringify({ id: 'TA-EXT-1', proyecto_id: HP[1][0], titulo: 'Tarea escrita desde fuera', responsable_id: 'F01', inicio: '2026-11-24', fin: '2026-11-24', hito: 'NO', estado: 'PENDIENTE' }) });
   await A.goto(U + '/#config'); await A.click('[data-a=sync]'); await A.waitForTimeout(800); await sincronizado(A); await A.goto(U + '/#plan'); await A.waitForSelector('tr.gt');
   assert(await A.locator('text=Tarea escrita desde fuera').count() > 0, 'la tarea externa debe aparecer en la Gantt'); console.log('✓ tarea escrita fuera de la app recibida');
   assert.deepEqual(errs, []); console.log('\nTODO OK'); await b.close();

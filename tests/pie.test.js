@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const assert = require('assert');
   await p.clock.setFixedTime(new Date('2026-11-10T07:55:00')); await p.goto(U + '/#config');
   await p.setInputFiles('input[type=file] >> nth=0', base); await p.waitForFunction(() => document.querySelector('#toast').textContent.includes('Base unificada cargada'), null, { timeout: 20000 });
   const r = await p.evaluate(async () => {
-    const L = await import('/js/logic.js'), S = await import('/js/store.js'), nom = id => (S.get('funcionarios', id) || {}).nombre || id;
+    const L = await import('/js/logic.js'), S = await import('/js/store.js'), nom = id => L.nombreCompleto(S.get('funcionarios', id)) || id;
     const eq = id => L.equipoCurso(S.get('cursos', id)).map(nom), pc = (f, i, t, u) => L.candidatos(f, i, t, u).filter(x => x.grupo === 'PIE_CURSO').map(x => nom(x.id));
     const uni = n => L.unidadBloque(S.all('bloques').find(b => b.tipo === 'CLASE' && b.dia == 2 && b.ini === '09:45' && /Electivo 1/.test(b.detalle) && new RegExp(n, 'i').test(b.detalle)));
     const fis = uni('Física'), eco = uni('Economía');
