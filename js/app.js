@@ -193,8 +193,13 @@ function parteDatos(f) {
   const tal = L.rutinaDe(f, { TALLER_ACLE: 1 }).map(m => { const clave = L.norm(L.sinTaller ? L.sinTaller(m.titulo) : m.titulo).split(/\s*[-–]\s*/)[0];
     const canc = clave.length > 3 && evs.some(e => L.norm(e.titulo + ' ' + (e.detalle || '')).includes(clave));
     return [{ t: canc ? 'CANCELADO' : `${m.ini}–${m.fin}`, b: canc, mal: canc }, [{ t: m.titulo }]]; });
+  // actividades del día (como en Hoy: por sección y luego por hora), con sus líneas de detalle
+  const hr = e => { const m = L.tmin((String(e.hora || '').match(/\d{1,2}:\d{2}/) || [''])[0]); return isNaN(m) ? -1 : m; };
+  const act = r.eventos.slice().sort((a, b) => L.ordenSec(a) - L.ordenSec(b) || hr(a) - hr(b)).map(e => [{ t: e.hora ? String(e.hora).replace('-', '–') : 'Todo el día', b: L.seccionDe(e) === 'INFO', mal: L.seccionDe(e) === 'INFO' },
+    [{ t: e.titulo }, ...L.parseDetalle(e.detalle).map(i => i.sub !== undefined ? { t: i.sub, mut: 1 } : { t: [i.hora && i.hora !== String(e.hora || '').trim() ? i.hora : '', L.textoItem(i)].filter(Boolean).join(' '), mut: 1 }).filter(l => l.t)]]);
+  if (act.length) grupos.push({ t: 'ACTIVIDADES DEL DÍA', filas: act });
   if (tal.length) grupos.push({ t: 'TALLERES', filas: tal });
-  const sus = L.suspensionesDe(f); if (sus.length) grupos.splice(grupos.length - (tal.length ? 1 : 0), 0, { t: 'CURSOS SIN CLASES', filas: sus.map(x => [{ t: String(x.cursos).split(',').map(c => cursoCorto(c.trim())).join(', '), sub: L.textoTramo(x.jornada) ? [L.textoTramo(x.jornada)] : [] }, [{ t: x.motivo || '' }]]) });
+  const sus = L.suspensionesDe(f); if (sus.length) grupos.splice(grupos.length - (tal.length ? 1 : 0) - (act.length ? 1 : 0), 0, { t: 'CURSOS SIN CLASES', filas: sus.map(x => [{ t: String(x.cursos).split(',').map(c => cursoCorto(c.trim())).join(', '), sub: L.textoTramo(x.jornada) ? [L.textoTramo(x.jornada)] : [] }, [{ t: x.motivo || '' }]]) });
   return { titulo: 'Parte diario', colegio: CFG.COLEGIO || '', fecha: L.fechaLarga(f), semana: L.etiquetaSemana(w), grupos, vacio: !r.aus.length };
 }
 // Celdas: la 1ª es un objeto {t, sub}; la 2ª es una lista de líneas {t, fin?, mal?, mut?}.
