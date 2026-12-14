@@ -893,6 +893,8 @@ export function bloquesFuncionarios(fecha, evs) {
   }
   return bloques.sort((a, b) => (a.t - b.t) || (a.ord - b.ord));
 }
+/** Evento que cambia una reunión fija solo un día: si no trae horario propio, usa el de la reunión fija (para no perder la hora). */
+export const conHoraFija = (e, fija) => !fija || String(e.hora || '').trim() ? e : { ...e, hora: `${fija.ini}-${fija.fin}` };
 const QUITA_REU = { CONSEJO: /^consejo\s+de\s+profesores\s*[-–:]?\s*/i, LINEAL: /^reuni[oó]n\s+lineal\s*[-–:]?\s*/i, DEPTO: /^reuni[oó]n\s+(de\s+)?(departamento|depto\.?)\s+/i, PIE: /^trabajo colaborativo pie\s*[-–:]?\s*/i };
 /** Título de una reunión fija dentro de su burbuja, sin repetir el nombre de la burbuja («Consejo de Profesores 2° Ciclo» → «2° Ciclo»). */
 export function tituloFija(m) { const q = QUITA_REU[tipoReunion(m)], t = q ? String(m.titulo || '').replace(q, '').trim() : ''; return t || String(m.titulo || ''); }

@@ -180,7 +180,8 @@ const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() 
     const hasDet = !!String(e.detalle || '').trim();
     const d0 = hasDet ? L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora) : null, h0 = String(e.hora || '').trim();
     // Sin hora aparte si el detalle ya parte con esa misma hora («19:00 Enseñanza Media»).
-    const hr = h0 && !horaEnTitulo(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? h0.replace('-', '–') : '';
+    const sp = x => String(x || '').replace(/[–a]/g, '-').replace(/\s+/g, ''), rango = /\d\s*[-–a]\s*\d/.test(h0); // con rango (09:00-10:30) solo se omite si el detalle trae el mismo rango: no perder la hora de término
+    const hr = h0 && !horaEnTitulo(e) && !(d0 && (rango ? sp(d0.hora) === sp(h0) : L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5)))) ? h0.replace('-', '–') : '';
     const extra = !hasDet ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : '';
     // Igual que las tarjetas del calendario: título en mayúscula arriba y, debajo, la hora (con curso o lugar si no hay detalle) y el detalle.
     return `<div class="ev grp evs k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${hr || extra ? `<div class="gl">${hr ? `<b>${esc(hr)}</b>` : ''}${extra ? `${hr ? ' ' : ''}<span class="lug">${hr ? `(${esc(extra)})` : esc(extra)}</span>` : ''}</div>` : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
@@ -380,7 +381,7 @@ function celdaSemana(f, i, barra, E, dups, cum) {
     // 1 y 2. UTP, PIE y Dirección/Colegio: simples y fijas agrupadas por estamento; con detalle como tarjeta propia; ordenados por primera hora
     for (const b of L.bloquesFuncionarios(f, evs)) {
       if (b.kind === 'ev') {
-        h += evChip(b.e, E, dups.has(b.e.id));
+        h += evChip(L.conHoraFija(b.e, b.fija), E, dups.has(b.e.id));
       } else if (E) {
         const fijas = [];
         for (const it of b.items) {

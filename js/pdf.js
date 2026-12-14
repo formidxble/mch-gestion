@@ -40,7 +40,8 @@ export async function pdfSemana(l) {
   const burbuja = (k, e) => {
     const hasDet = !!String(e.detalle || '').trim();
     const d0 = hasDet ? L.parseDetalle(e.detalle).find(i => i.sub === undefined && i.hora) : null, h0 = String(e.hora || '').trim();
-    const h = h0 && !horaEnT(e) && !(d0 && L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5))) ? txt(h0) : '';
+    const sp = x => String(x || '').replace(/[–a]/g, '-').replace(/\s+/g, ''), rango = /\d\s*[-–a]\s*\d/.test(h0); // con rango solo se omite si el detalle trae el mismo
+    const h = h0 && !horaEnT(e) && !(d0 && (rango ? sp(d0.hora) === sp(h0) : L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5)))) ? txt(h0) : '';
     const ex = !hasDet ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : '';
     return { k, t: txt(e.titulo), h, ls: [...(ex ? [{ b: '', x: txt(ex) }] : []), ...det(e.detalle)] };
   };
@@ -56,7 +57,7 @@ export async function pdfSemana(l) {
     const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
     // bloques de funcionarios ordenados cronológicamente (simples y fijas agrupadas por estamento; con detalle como tarjeta propia)
     const funs = L.bloquesFuncionarios(f, evs).flatMap(b => {
-      if (b.kind === 'ev') return [burbuja(KS[b.sec] || 'func', b.e)];
+      if (b.kind === 'ev') return [burbuja(KS[b.sec] || 'func', L.conHoraFija(b.e, b.fija))];
       return grupo(KS[b.sec] || 'func', b.nombre, b.items.map(it => {
         if (it.kind === 'fija') {
           const m = it.m, tit = b.subtipo ? L.tituloFija(m) : m.titulo;
