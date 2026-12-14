@@ -194,7 +194,7 @@ const linFuncEv = (e, fija) => {
   return `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${hora ? `<b>${esc(hora.replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${extra ? ` <span class="lug">(${esc(extra)})</span>` : ''}</div>`;
 };
 // Reunión fija dentro de su burbuja: al tocarla se elige cambiarla solo ese día o en todas las semanas.
-const linFija = (m, f) => `<div class="gl" ${ed() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(m.titulo)}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
+const linFija = (m, f, corto) => `<div class="gl" ${ed() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(corto ? L.tituloFija(m) : m.titulo)}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
 const linMat = (m, quita, f) => `<div class="gl" ${adm() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(quita ? m.titulo.replace(quita, '') : m.titulo)}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
 
 // Parte diario (formato de "situaciones del día" de Dirección): ausencias agrupadas por tipo con su reemplazo y los
@@ -335,8 +335,8 @@ function boletin(l) {
             b.push(`   • ${bl.nombre}:`);
             for (const it of bl.items) {
               if (it.kind === 'fija') {
-                const m = it.m;
-                b.push(`       ${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`);
+                const m = it.m, tit = bl.subtipo ? L.tituloFija(m) : m.titulo;
+                b.push(`       ${m.ini}–${m.fin} ${tit}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`);
               } else {
                 const { hora, extra } = L.datosSimple(it.e, it.fija);
                 b.push(`       ${hora ? hora + ' ' : ''}${it.e.titulo}${extra ? ' (' + extra + ')' : ''}`);
@@ -387,9 +387,9 @@ function celdaSemana(f, i, barra, E, dups, cum) {
           if (it.kind === 'fija') fijas.push(it.m);
           else h += evChip(it.e, true, dups.has(it.e.id));
         }
-        if (fijas.length) h += grupo(K_SEC[b.sec] || 'func', b.nombre, fijas.map(m => linFija(m, f)));
+        if (fijas.length) h += grupo(K_SEC[b.sec] || 'func', b.nombre, fijas.map(m => linFija(m, f, !!b.subtipo)));
       } else {
-        h += grupo(K_SEC[b.sec] || 'func', b.nombre, b.items.map(it => it.kind === 'fija' ? linFija(it.m, f) : linFuncEv(it.e, it.fija)));
+        h += grupo(K_SEC[b.sec] || 'func', b.nombre, b.items.map(it => it.kind === 'fija' ? linFija(it.m, f, !!b.subtipo) : linFuncEv(it.e, it.fija)));
       }
     }
     const ext = de('EXTERNA'); h += E ? chips(ext) : grupo('ext', 'Externas', ext.map(linEv));                     // 3. externas (gris), siempre al final del día

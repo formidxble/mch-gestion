@@ -795,7 +795,7 @@ export function textoItem(i) { const a = [i.curso, i.act].filter(Boolean).join('
 /** Tipo de reunión: consejo de profesores, reunión lineal, trabajo colaborativo PIE, departamento u otra (GEN). */
 export function tipoReunion(m) {
   const t = norm(m.titulo);
-  return /colaborativo/.test(t) ? 'PIE' : /\b(departamento|depto)\b/.test(t) ? 'DEPTO' : /\bconsejo\b/.test(t) && !/escolar/.test(t) ? 'CONSEJO' : /\blineal(es)?\b/.test(t) ? 'LINEAL' : 'GEN';
+  return /colaborativo/.test(t) ? 'PIE' : /\b(departamento|depto)\b/.test(t) && !/\bcoordinador/.test(t) ? 'DEPTO' : /\bconsejo\b/.test(t) && !/escolar/.test(t) ? 'CONSEJO' : /\blineal(es)?\b/.test(t) ? 'LINEAL' : 'GEN';
 }
 /** Sección (estamento) de una reunión fija: trabajo colaborativo → PIE, consejo de profesores → COLEGIO (Dirección), resto → UTP. */
 export function seccionFija(m) {
@@ -843,31 +843,46 @@ export function reunionesDia(fecha, evs) {
 }
 const GRUPO_FUNC = { UTP: 'UTP', PIE: 'PIE', COLEGIO: 'Dirección / Colegio' };
 const ORD_FUNC = { UTP: 0, PIE: 1, COLEGIO: 2 };
+const SUB_REU = {
+  CONSEJO: { sec: 'COLEGIO', nombre: 'Consejo de profesores', ord: 3 },
+  LINEAL: { sec: 'UTP', nombre: 'Reuniones lineales', ord: 4 },
+  DEPTO: { sec: 'UTP', nombre: 'Reuniones de departamento', ord: 5 },
+  PIE: { sec: 'PIE', nombre: 'Trabajo colaborativo PIE', ord: 6 }
+};
 /** Bloques de la franja «Actividades funcionarios» de un día, ordenados por su primera hora (sin horario primero).
- * Actividades simples y reuniones fijas del mismo estamento (UTP, PIE, Dirección/Colegio) se agrupan en una tarjeta;
- * actividades con detalle/subsecciones quedan como tarjeta propia. */
+ * Las reuniones fijas mantienen su subgrupo con título propio (Trabajo colaborativo PIE, Consejo de profesores,
+ * Reuniones de departamento, Reuniones lineales); las reuniones generales y actividades simples se agrupan por
+ * estamento (UTP, PIE, Dirección/Colegio), y las actividades con detalle/subsecciones quedan como tarjeta propia. */
 export function bloquesFuncionarios(fecha, evs) {
-  const R = reunionesDia(fecha, evs), grupos = {}, bloques = [];
+  const R = reunionesDia(fecha, evs), grupos = new Map(), bloques = [];
   const tFija = m => { const v = tmin(m.ini); return isNaN(v) ? -1 : v; };
-  const addSimple = (sec, item) => (grupos[sec] = grupos[sec] || []).push(item);
+  const addGrupo = (key, sec, subtipo, nombre, ord, item) => {
+    let g = grupos.get(key);
+    if (!g) { g = { kind: 'grupo', sec, subtipo, nombre, ord, items: [] }; grupos.set(key, g); }
+    g.items.push(item);
+  };
+  const addSimple = (sec, tp, item) => {
+    const sub = SUB_REU[tp];
+    if (sub && sub.sec === sec) addGrupo('sub:' + tp, sec, tp, sub.nombre, sub.ord, item);
+    else addGrupo('sec:' + sec, sec, '', GRUPO_FUNC[sec] || sec, ORD_FUNC[sec] ?? 9, item);
+  };
   for (const e of R.otros) {
-    const sec = seccionDe(e), t = horaInicio(e);
-    if (esEventoSimple(e)) addSimple(sec, { kind: 'ev', t, ord: 0, e, fija: null });
-    else bloques.push({ kind: 'ev', sec, t, ord: 10 + (ORD_FUNC[sec] ?? 9), e, fija: null });
+    const sec = seccionDe(e), th = horaInicio(e);
+    if (esEventoSimple(e)) addSimple(sec, tipoReunion(e), { kind: 'ev', t: th, ord: 0, e, fija: null });
+    else bloques.push({ kind: 'ev', sec, t: th, ord: 10 + (ORD_FUNC[sec] ?? 9), e, fija: null });
   }
   for (const x of R.reu) {
-    const sec = seccionDe(x.e), te = horaInicio(x.e), t = te >= 0 ? te : (x.fija ? tFija(x.fija) : -1);
-    if (esEventoSimple(x.e)) addSimple(sec, { kind: 'ev', t, ord: 0, e: x.e, fija: x.fija });
-    else bloques.push({ kind: 'ev', sec, t, ord: 10 + (ORD_FUNC[sec] ?? 9), e: x.e, fija: x.fija });
+    const sec = seccionDe(x.e), te = horaInicio(x.e), th = te >= 0 ? te : (x.fija ? tFija(x.fija) : -1);
+    if (esEventoSimple(x.e)) addSimple(sec, x.tipo, { kind: 'ev', t: th, ord: 0, e: x.e, fija: x.fija });
+    else bloques.push({ kind: 'ev', sec, t: th, ord: 10 + (ORD_FUNC[sec] ?? 9), e: x.e, fija: x.fija });
   }
   for (const m of R.fijas) {
-    const sec = seccionFija(m);
-    addSimple(sec, { kind: 'fija', t: tFija(m), ord: 1, m });
+    addSimple(seccionFija(m), tipoReunion(m), { kind: 'fija', t: tFija(m), ord: 1, m });
   }
-  for (const sec of ['UTP', 'PIE', 'COLEGIO']) {
-    const its = grupos[sec]; if (!its || !its.length) continue;
-    its.sort((a, b) => (a.t - b.t) || (a.ord - b.ord) || String(a.kind === 'fija' ? a.m.titulo : a.e.titulo).localeCompare(String(b.kind === 'fija' ? b.m.titulo : b.e.titulo), 'es'));
-    bloques.push({ kind: 'grupo', sec, nombre: GRUPO_FUNC[sec], t: its[0].t, ord: ORD_FUNC[sec], items: its });
+  for (const g of grupos.values()) {
+    g.items.sort((a, b) => (a.t - b.t) || (a.ord - b.ord) || String(a.kind === 'fija' ? a.m.titulo : a.e.titulo).localeCompare(String(b.kind === 'fija' ? b.m.titulo : b.e.titulo), 'es'));
+    g.t = g.items[0].t;
+    bloques.push(g);
   }
   return bloques.sort((a, b) => (a.t - b.t) || (a.ord - b.ord));
 }

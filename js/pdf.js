@@ -59,8 +59,8 @@ export async function pdfSemana(l) {
       if (b.kind === 'ev') return [burbuja(KS[b.sec] || 'func', b.e)];
       return grupo(KS[b.sec] || 'func', b.nombre, b.items.map(it => {
         if (it.kind === 'fija') {
-          const m = it.m;
-          return { b: m.ini, x: txt(m.titulo) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') };
+          const m = it.m, tit = b.subtipo ? L.tituloFija(m) : m.titulo;
+          return { b: m.ini, x: txt(tit) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') };
         }
         const { hora, extra } = L.datosSimple(it.e, it.fija);
         return { b: hora ? txt(hora) : '', x: txt(it.e.titulo) + (extra ? ` (${txt(extra)})` : '') };
