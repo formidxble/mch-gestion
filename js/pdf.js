@@ -54,12 +54,17 @@ export async function pdfSemana(l) {
     if (barra === 'INFO') return [...grupo('nota', '', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
     if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
     const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
-    const lineaFija = (e, m) => !e.hora && !e.espacio_id && !String(e.detalle || '').trim() && m ? [{ b: `${m.ini}-${m.fin}`, x: m.sala_id ? `(${txt(L.nombreEspacio(m.sala_id))})` : '' }] : [];
-    // bloques de funcionarios ordenados cronológicamente (actividades, reuniones de la semana y fijas)
+    // bloques de funcionarios ordenados cronológicamente (simples y fijas agrupadas por estamento; con detalle como tarjeta propia)
     const funs = L.bloquesFuncionarios(f, evs).flatMap(b => {
-      if (b.kind === 'otro') return [burbuja(KS[L.seccionDe(b.e)] || 'func', b.e)];
-      if (b.kind === 'reu') { const u = burbuja(KS[L.seccionDe(b.e)] || (b.tipo === 'PIE' ? 'pie' : 'func'), b.e); u.ls = [...lineaFija(b.e, b.fija), ...u.ls]; return [u]; }
-      return grupo(b.tipo === 'PIE' ? 'pie' : 'func', b.nombre, b.items.map(m => ({ b: m.ini, x: txt(L.tituloFija(m)) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') })));
+      if (b.kind === 'ev') return [burbuja(KS[b.sec] || 'func', b.e)];
+      return grupo(KS[b.sec] || 'func', b.nombre, b.items.map(it => {
+        if (it.kind === 'fija') {
+          const m = it.m;
+          return { b: m.ini, x: txt(m.titulo) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') };
+        }
+        const { hora, extra } = L.datosSimple(it.e, it.fija);
+        return { b: hora ? txt(hora) : '', x: txt(it.e.titulo) + (extra ? ` (${txt(extra)})` : '') };
+      }));
     });
     return [...funs, ...grupo('ext', 'Externas', de('EXTERNA').flatMap(deEv))];
   }) })).filter(f => f.barra === 'ESTUDIANTES' || f.barra === 'FUNCIONARIOS' || f.cells.some(c => c.length)); // información, reforzamiento y talleres: solo si hay
