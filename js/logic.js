@@ -753,7 +753,7 @@ export function seccionDe(e) {
   if (s !== 'ESTUDIANTES' && s !== 'FUNCIONARIOS' && s !== 'EXTERNAS') s = seccionAntigua(e, t);
   if (s === 'NOTA') return 'INFO';
   if (s === 'EXTERNAS') return 'EXTERNA';
-  if (s === 'FUNCIONARIOS') return AREA_SEC[e.area] || (/\bpie\b/.test(t) ? 'PIE' : 'UTP');
+  if (s === 'FUNCIONARIOS') return AREA_SEC[e.area] || (/\bpie\b/.test(t) ? 'PIE' : /\bconsejo\b/.test(t) && !/\b(tecnico|evaluacion|notas)\b/.test(t) ? 'COLEGIO' : 'UTP');
   return 'ESTUDIANTES';
 }
 function seccionAntigua(e, t) {
@@ -802,11 +802,35 @@ export function textoItem(i) { const a = [i.curso, i.act].filter(Boolean).join('
 /** Tipo de reunión: consejo de profesores, reunión lineal, trabajo colaborativo PIE, departamento u otra (GEN). */
 export function tipoReunion(m) {
   const t = norm(m.titulo);
-  return /colaborativo/.test(t) ? 'PIE' : /\b(departamento|depto)\b/.test(t) ? 'DEPTO' : /\bconsejo\b/.test(t) && !/escolar/.test(t) ? 'CONSEJO' : /\blineal(es)?\b/.test(t) ? 'LINEAL' : 'GEN';
+  return /colaborativo/.test(t) ? 'PIE' : /\b(departamento|depto)\b/.test(t) && !/\bcoordinador/.test(t) ? 'DEPTO' : /\bconsejo\b/.test(t) && !/escolar/.test(t) ? 'CONSEJO' : /\blineal(es)?\b/.test(t) ? 'LINEAL' : 'GEN';
+}
+/** Sección (estamento) de una reunión fija: trabajo colaborativo → PIE, consejo de profesores → COLEGIO (Dirección), resto → UTP. */
+export function seccionFija(m) {
+  const t = tipoReunion(m);
+  return t === 'PIE' ? 'PIE' : t === 'CONSEJO' ? 'COLEGIO' : 'UTP';
+}
+/** ¿Un evento cabe en una sola línea dentro de la tarjeta agrupada de su estamento?
+ * Sí cuando no tiene detalle o su detalle es una única línea sin subsección ni actividad adicional (solo hora/curso/lugar). */
+export function esEventoSimple(e) {
+  const its = parseDetalle(e.detalle);
+  if (!its.length) return true;
+  if (its.length > 1) return false;
+  return its[0].sub === undefined && !its[0].act;
+}
+/** Datos normalizados de un evento simple para renderizarlo en una sola línea (sin duplicar hora ni lugar). */
+export function datosSimple(e, fija) {
+  const its = parseDetalle(e.detalle), d0 = its.length === 1 && its[0].sub === undefined ? its[0] : null;
+  const sinDatos = !String(e.hora || '').trim() && !e.espacio_id && !d0 && !!fija;
+  const hRaw = String(e.hora || '').trim() || (d0 && d0.hora ? String(d0.hora).trim() : '') || (sinDatos ? `${fija.ini}-${fija.fin}` : '');
+  const horaEnTit = !!(hRaw && String(e.titulo || '').replace('.', ':').includes(hRaw.slice(0, 5)));
+  const hora = horaEnTit ? '' : hRaw;
+  const curso = (d0 && d0.curso) || String(e.cursos || '').split(',').map(x => x.trim()).filter(Boolean).map(nombreCurso).join(', ');
+  const lugar = (d0 && d0.lugar) || [...new Set(usosEspacio(e).map(u => nombreEspacio(u.id)).filter(Boolean))].join(', ') || (sinDatos && fija.sala_id ? nombreEspacio(fija.sala_id) : '');
+  const extra = [curso, lugar].filter(Boolean).join(' · ');
+  return { hora, extra };
 }
 // Reuniones de la semana. Un consejo o reunión lineal del calendario (o un evento creado con «Cambiar solo este día» sobre una
-// reunión fija) es la reunión de ese día: se muestra como burbuja propia con su título y sus líneas, y la reunión fija que
-// cambia deja de mostrarse ese día. Así no aparece «una reunión dentro de otra».
+// reunión fija) es la reunión de ese día: la reunión fija que cambia deja de mostrarse ese día. Así no aparece duplicada.
 export const ORDEN_REU = [['CONSEJO', 'Consejo de profesores'], ['LINEAL', 'Reuniones lineales'], ['GEN', 'Reuniones'], ['DEPTO', 'Reuniones de departamento'], ['PIE', 'Trabajo colaborativo PIE']];
 const RE_FIJA = /^Reunión fija · (\S+)$/;
 /** Evento creado para cambiar una reunión fija solo un día: guarda en `origen` el id de esa reunión. */
@@ -824,23 +848,50 @@ export function reunionesDia(fecha, evs) {
   }
   return { otros, reu, fijas: fijas.filter(m => !quitadas.has(m.id)) };
 }
-/** Bloques de la franja «Actividades funcionarios» de un día, ordenados por hora de inicio (sin horario primero). */
+const GRUPO_FUNC = { UTP: 'UTP', PIE: 'PIE', COLEGIO: 'Dirección / Colegio' };
+const ORD_FUNC = { UTP: 0, PIE: 1, COLEGIO: 2 };
+const SUB_REU = {
+  CONSEJO: { sec: 'COLEGIO', nombre: 'Consejo de profesores', ord: 3 },
+  LINEAL: { sec: 'UTP', nombre: 'Reuniones lineales', ord: 4 },
+  DEPTO: { sec: 'UTP', nombre: 'Reuniones de departamento', ord: 5 },
+  PIE: { sec: 'PIE', nombre: 'Trabajo colaborativo PIE', ord: 6 }
+};
+/** Bloques de la franja «Actividades funcionarios» de un día, ordenados por su primera hora (sin horario primero).
+ * Las reuniones fijas mantienen su subgrupo con título propio (Trabajo colaborativo PIE, Consejo de profesores,
+ * Reuniones de departamento, Reuniones lineales); las reuniones generales y actividades simples se agrupan por
+ * estamento (UTP, PIE, Dirección/Colegio), y las actividades con detalle/subsecciones quedan como tarjeta propia. */
 export function bloquesFuncionarios(fecha, evs) {
-  const R = reunionesDia(fecha, evs), items = [];
+  const R = reunionesDia(fecha, evs), grupos = new Map(), bloques = [];
   const tFija = m => { const v = tmin(m.ini); return isNaN(v) ? -1 : v; };
-  for (const e of R.otros) items.push({ kind: 'otro', t: horaInicio(e), ord: 0, e });
-  ORDEN_REU.forEach(([tipo, nombre], idx) => {
-    for (const x of R.reu.filter(r => r.tipo === tipo)) {
-      const te = horaInicio(x.e), t = te >= 0 ? te : (x.fija ? tFija(x.fija) : -1);
-      items.push({ kind: 'reu', t, ord: 10 + idx, ...x });
-    }
-    const fs = R.fijas.filter(m => tipoReunion(m) === tipo);
-    if (fs.length) {
-      const ts = fs.map(tFija).filter(v => v >= 0);
-      items.push({ kind: 'fijas', t: ts.length ? Math.min(...ts) : -1, ord: 20 + idx, tipo, nombre, items: fs });
-    }
-  });
-  return items.sort((a, b) => (a.t - b.t) || (a.ord - b.ord));
+  const addGrupo = (key, sec, subtipo, nombre, ord, item) => {
+    let g = grupos.get(key);
+    if (!g) { g = { kind: 'grupo', sec, subtipo, nombre, ord, items: [] }; grupos.set(key, g); }
+    g.items.push(item);
+  };
+  const addSimple = (sec, tp, item) => {
+    const sub = SUB_REU[tp];
+    if (sub && sub.sec === sec) addGrupo('sub:' + tp, sec, tp, sub.nombre, sub.ord, item);
+    else addGrupo('sec:' + sec, sec, '', GRUPO_FUNC[sec] || sec, ORD_FUNC[sec] ?? 9, item);
+  };
+  for (const e of R.otros) {
+    const sec = seccionDe(e), th = horaInicio(e);
+    if (esEventoSimple(e)) addSimple(sec, tipoReunion(e), { kind: 'ev', t: th, ord: 0, e, fija: null });
+    else bloques.push({ kind: 'ev', sec, t: th, ord: 10 + (ORD_FUNC[sec] ?? 9), e, fija: null });
+  }
+  for (const x of R.reu) {
+    const sec = seccionDe(x.e), te = horaInicio(x.e), th = te >= 0 ? te : (x.fija ? tFija(x.fija) : -1);
+    if (esEventoSimple(x.e)) addSimple(sec, x.tipo, { kind: 'ev', t: th, ord: 0, e: x.e, fija: x.fija });
+    else bloques.push({ kind: 'ev', sec, t: th, ord: 10 + (ORD_FUNC[sec] ?? 9), e: x.e, fija: x.fija });
+  }
+  for (const m of R.fijas) {
+    addSimple(seccionFija(m), tipoReunion(m), { kind: 'fija', t: tFija(m), ord: 1, m });
+  }
+  for (const g of grupos.values()) {
+    g.items.sort((a, b) => (a.t - b.t) || (a.ord - b.ord) || String(a.kind === 'fija' ? a.m.titulo : a.e.titulo).localeCompare(String(b.kind === 'fija' ? b.m.titulo : b.e.titulo), 'es'));
+    g.t = g.items[0].t;
+    bloques.push(g);
+  }
+  return bloques.sort((a, b) => (a.t - b.t) || (a.ord - b.ord));
 }
 const QUITA_REU = { CONSEJO: /^consejo\s+de\s+profesores\s*[-–:]?\s*/i, LINEAL: /^reuni[oó]n\s+lineal\s*[-–:]?\s*/i, DEPTO: /^reuni[oó]n\s+(de\s+)?(departamento|depto\.?)\s+/i, PIE: /^trabajo colaborativo pie\s*[-–:]?\s*/i };
 /** Título de una reunión fija dentro de su burbuja, sin repetir el nombre de la burbuja («Consejo de Profesores 2° Ciclo» → «2° Ciclo»). */
