@@ -563,3 +563,4 @@ h4.cob-g.g-celeste { color: #0b5d75; }
 .sync-item small { display: block; color: var(--mut); font-size: 12px; }
 .sync-item .row { flex: none; gap: 6px; }
 .pink { color: var(--pink); }
+.chip small.reem { margin-left: 4px; opacity: .7; font-weight: 400; }

@@ -333,14 +333,20 @@ const esUnidadElectivo = u => /^E\d·/.test(u || '');
 export function candidatos(fecha, ini, fin, curso) {
   const d = dow(fecha), A = tmin(ini), B = tmin(fin), aus = ausenciasDe(fecha), cnt = conteoMes(fecha), dur = B - A;
   const fuera = new Set(aus.filter(a => enJornada(a.jornada, ini, fin)).map(a => a.func_id).filter(Boolean));
+  // Reemplazo contratado (una persona todo el período): mientras dure, quien reemplaza toma el horario de la persona ausente,
+  // así aparece disponible donde ella lo habría estado (y ocupada donde ella tenía clases).
+  const sust = {}, titular = {};
+  for (const a of aus) if (a.func_id && modoReemp(a) === 'contratado') { const r = idPersona(cob(a)['*|*']); if (r && r !== a.func_id && r !== NO_REQUIERE) { sust[a.func_id] = r; titular[r] = a.func_id; } }
+  const quien = id => sust[id] || id;
   const ocupados = new Set(); // ya asignados a cubrir en un tramo que se traslapa
   // ocupados a esa hora: reemplazos ya asignados (en cualquier curso), actividades permanentes y reservas
   for (const u of usosDe(fecha, A, B)) ocupados.add(u.id);
   const por = {}, equipo = new Set(), ensena = new Set(), liberado = new Set();
   const esEl = esUnidadElectivo(curso), uni = b => esEl ? electivoDe(b) === curso : (b.curso_id === curso && !electivoDe(b));
   const c0 = curso && !esEl ? get('cursos', curso) : null, profPieId = c0 ? (c0.profesor_pie_id || '') : '';
-  if (c0) for (const x of equipoCurso(c0)) equipo.add(x); // PIE del curso (o del electivo)
-  for (const b of all('bloques')) {
+  if (c0) for (const x of equipoCurso(c0)) equipo.add(quien(x)); // PIE del curso (o del electivo)
+  for (const b0 of all('bloques')) {
+    const b = sust[b0.func_id] ? { ...b0, func_id: sust[b0.func_id] } : b0; // el bloque de quien está con reemplazo contratado es de quien reemplaza
     if (curso && uni(b) && (b.tipo === 'CODOC' || b.tipo === 'AULAREC')) equipo.add(b.func_id);
     if (curso && b.tipo === 'CLASE' && (esEl ? electivoDe(b) === curso : b.curso_id === curso)) ensena.add(b.func_id); // le hace clases a ese curso (punto verde)
     if (+b.dia !== d || tmin(b.ini) >= B || tmin(b.fin) <= A) continue;
@@ -354,8 +360,9 @@ export function candidatos(fecha, ini, fin, curso) {
   const out = [];
   for (const id in por) {
     if (fuera.has(id)) continue;
-    const bs = por[id], f = get('funcionarios', id); if (!f || ocupados.has(f.id)) continue;
-    const solapa = b => Math.min(tmin(b.fin), B) - Math.max(tmin(b.ini), A), pie = esPIE(f), delEquipo = !!curso && equipo.has(id);
+    const tit = titular[id] ? get('funcionarios', titular[id]) : null; // quien reemplaza puede no estar en Funcionarios: se usa su nombre
+    const bs = por[id], f = get('funcionarios', id) || (tit ? { id, nombre: id } : null); if (!f || ocupados.has(f.id)) continue;
+    const solapa = b => Math.min(tmin(b.fin), B) - Math.max(tmin(b.ini), A), pie = esPIE(f) || (!!tit && esPIE(tit)), delEquipo = !!curso && equipo.has(id);
     const enEste = b => (b.tipo === 'CODOC' || b.tipo === 'AULAREC') && !!curso && uni(b);
     const otro = bs.filter(b => !LIBRES.has(b.tipo) && !enEste(b)); // lo que la ocupa fuera de este curso en el tramo
     let g = '', donde = '';
@@ -365,7 +372,7 @@ export function candidatos(fecha, ini, fin, curso) {
     else if (!pie && liberado.has(id) && !otro.length) g = 'DOC';
     else if (pie && !otro.length && bs.some(b => b.tipo === 'AULAREC')) g = 'OTRO';
     if (!g) continue;
-    out.push({ id, nombre: nombreCompleto(f), grupo: g, tipo: liberado.has(id) ? 'LIBERADO' : bs.some(b => b.tipo === 'NOLECT') ? 'NOLECT' : 'AULAREC', liberado: liberado.has(id) && !pie ? 1 : 0, pieCurso: g === 'DOC' && pie ? 1 : 0, esProfPie: (!!profPieId && id === profPieId) ? 1 : 0, donde, ensena: ensena.has(id), n: cnt[f.id] || 0 });
+    out.push({ id, nombre: nombreCompleto(f), grupo: g, reemplaza: tit ? nombreCompleto(tit) : '', tipo: liberado.has(id) ? 'LIBERADO' : bs.some(b => b.tipo === 'NOLECT') ? 'NOLECT' : 'AULAREC', liberado: liberado.has(id) && !pie ? 1 : 0, pieCurso: g === 'DOC' && pie ? 1 : 0, esProfPie: (!!profPieId && id === profPieId) ? 1 : 0, donde, ensena: ensena.has(id), n: cnt[f.id] || 0 });
   }
   // equipo de convivencia / orientación: disponible para tomar cursos de los ciclos indicados (columna cubre_ciclos)
   const ciclo = esEl ? 'E-Media' : curso ? cicloCurso(get('cursos', curso)) : '';
