@@ -6,7 +6,8 @@ diciembre 2026 en `docs/traspaso-diciembre-2026.md`.
 
 ## Arquitectura
 - **Página estática** (HTML/CSS/JS sin compilación), publicada con GitHub Pages desde `main`.
-  Repositorio `formidxble/mch-gestion` (`formidxble/utp-C` apunta al mismo repositorio).
+  Repositorio `formidxble/mch-gestion` (antes `utp-C`: GitHub redirige el repo, pero **no** la web de Pages).
+  URL de Pages: `https://formidxble.github.io/mch-gestion/`; `apps-script/index.html` carga la interfaz desde ahí.
 - **Servidor:** Google Apps Script `apps-script/Code.gs`, vinculado a la planilla «Gestión-BD»
   (ID `18G7XKc5rfJYTVpZD4AOObVcXYrkpp-P_UabbJlSv1AE`). Cada vez que cambia `Code.gs` hay que republicarlo a mano
   (Implementar → Administrar implementaciones → Versión nueva); el agente no tiene acceso al despliegue.

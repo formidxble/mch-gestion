@@ -40,7 +40,7 @@ http.createServer((req, res) => {
   // Modo Apps Script: la página "index" (servida aquí, en otro origen) carga la app desde el sitio estático (STATIC)
   if (req.url.startsWith('/gas.html')) {
     const STATIC = process.env.STATIC || 'http://localhost:8767/';
-    let h = fs.readFileSync(path.join(ROOT, 'apps-script/index.html'), 'utf8').split('https://formidxble.github.io/utp-C/').join(STATIC);
+    let h = fs.readFileSync(path.join(ROOT, 'apps-script/index.html'), 'utf8').split('https://formidxble.github.io/mch-gestion/').join(STATIC);
     const stub = `<script>(() => { const u = new URLSearchParams(location.search).get('u') || ''; const cadena = (ok, no) => ({ withSuccessHandler: f => cadena(f, no), withFailureHandler: f => cadena(ok, f),
       api: cuerpo => fetch(location.origin + '/gas', { method: 'POST', headers: { 'x-user': u }, body: cuerpo }).then(r => r.text()).then(ok, no) }); window.google = { script: { run: cadena(() => {}, () => {}) } }; })();</script>`;
     h = h.replace('<script type="module"', stub + '<script type="module"'); res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(h); }
