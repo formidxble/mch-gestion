@@ -38,7 +38,7 @@ const K = 'sigutp:';
 const db = {}, idx = {};
 let outbox = [], rechazados = [], historial = [], rev = 0, listeners = [], guardadoListeners = [], timer = null, syncing = false, retryMs = 5000;
 function ls_get(k, d) { try { const v = localStorage.getItem('sigutp:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
-export const estado = { sync: nube ? 'pendiente' : 'local', error: '', rol: nube ? '' : 'admin', email: '', yo: ls_get('yo', ''), ultima: 0, rev: 0, verificado: null, lsError: false, editadoLocal: false, ultimoGuardado: null, pendDesde: 0 };
+export const estado = { sync: nube ? 'pendiente' : 'local', error: '', rol: nube ? '' : 'admin', email: '', yo: ls_get('yo', ''), ultima: 0, rev: 0, verificado: null, lsError: false, editadoLocal: false, ultimoGuardado: null, pendDesde: 0, authCode: 0, loginUrl: '' };
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(K + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -186,7 +186,8 @@ export function descartarRechazado(opId) {
 // ---------- autenticación (Google Identity Services) ----------
 let token = sessionStorage.getItem(K + 'tok') || '';
 function claims(tk) { try { return JSON.parse(decodeURIComponent(escape(atob(tk.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch { return null; } }
-export function sesionValida() { if (modoGAS) return true; const c = token && claims(token); return !!(c && c.exp * 1000 > Date.now() + 30000); }
+export function sesionValida() { if (modoGAS) return estado.authCode !== 401 && estado.authCode !== 403; const c = token && claims(token); return !!(c && c.exp * 1000 > Date.now() + 30000); }
+export function reintentarSesion() { estado.authCode = 0; estado.error = ''; return sincronizar(); }
 export function iniciarGoogle(btn, alEntrar) {
   const go = () => {
     google.accounts.id.initialize({
@@ -281,6 +282,7 @@ function aplicarRespuestaOk(j, lote, confirmadosAcc) {
     db.cumpleanos = []; idx.cumpleanos = null; try { localStorage.removeItem(K + 't:cumpleanos'); } catch { }
   }
   rev = j.rev; estado.rev = rev; ls.set('rev', rev);
+  estado.authCode = 0;
   if (completo) ls.set('completa', Date.now());
   estado.rol = j.role; ls.set('rol', j.role);
   estado.email = j.email || estado.email;
@@ -319,10 +321,21 @@ async function resolverLoteRechazado(lote, confirmadosAcc) {
   return { ...fin, quarantined };
 }
 function manejarErrorServidor(j, conOps) {
-  if (j && j.code === 401 && !modoGAS) { token = ''; sessionStorage.removeItem(K + 'tok'); estado.sync = 'sesion'; }
-  else { estado.sync = 'error'; retryMs = Math.min(30000, retryMs * 2); }
+  if (j && j.code === 401) {
+    if (!modoGAS) { token = ''; sessionStorage.removeItem(K + 'tok'); }
+    estado.sync = 'sesion';
+    estado.authCode = 401;
+    if (j.loginUrl) estado.loginUrl = j.loginUrl;
+    if (!conOps && modoGAS) { estado.rol = ''; ls.set('rol', ''); }
+  } else if (j && j.code === 403 && !conOps) {
+    estado.sync = 'sesion';
+    estado.authCode = 403;
+    if (j.loginUrl) estado.loginUrl = j.loginUrl;
+    estado.rol = ''; ls.set('rol', '');
+  } else {
+    estado.sync = 'error'; retryMs = Math.min(30000, retryMs * 2);
+  }
   estado.error = (j && j.error) || 'Error del servidor';
-  if (j && j.code === 403 && !conOps) { estado.rol = ''; ls.set('rol', ''); }
 }
 export async function sincronizar() {
   if (!nube || syncing) return;
@@ -443,6 +456,7 @@ if (nube) {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (outbox.length > 0 && !syncing) sincronizar(); }
+    else if (modoGAS && (estado.authCode === 401 || estado.authCode === 403)) reintentarSesion();
     else if (outbox.length > 0 || Date.now() - estado.ultima > 15000) sincronizar();
   });
 }

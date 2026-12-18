@@ -7,9 +7,9 @@ import * as DC from './docente.js';
 
 const CFG = window.SIG_CONFIG || {};
 const { all, get, put, del } = S;
-const ui = { hSec: 'hor', matCat: '', licMes: '', licTipo: 'LA', view: 'hoy', fecha: L.proximoHabil(L.hoy()), mes: '', hTab: 'curso', ciclo: '', curso: '', func: '', sabDia: 0, sabJ: 'M', edit: false, rutMes: false, edificio: 'ED_MATRIZ', cfg: 'datos', q: '', area: '' };
+const ui = { hSec: 'hor', tSec: 'lic', matCat: '', licMes: '', licTipo: 'LA', view: 'hoy', fecha: L.proximoHabil(L.hoy()), mes: '', hTab: 'curso', ciclo: '', curso: '', func: '', sabDia: 0, sabJ: 'M', edit: false, rutMes: false, edificio: 'ED_MATRIZ', cfg: 'datos', q: '', area: '' };
 const VISTAS_DOC = [['mi-dia', 'Mi día', 'home'], ['mi-semana', 'Mi semana', 'week'], ['pedir', 'Pedir espacio', 'pin'], ['permisos', 'Permisos', 'user']], DOC_RUTAS = VISTAS_DOC.map(v => v[0]);
-const VISTAS = [['hoy', 'Hoy', 'home'], ['semana', 'Semana', 'week'], ['calendario', 'Calendario', 'cal'], ['horarios', 'Horarios', 'grid']];
+const VISTAS = [['hoy', 'Hoy', 'home'], ['semana', 'Semana', 'week'], ['calendario', 'Calendario', 'cal'], ['horarios', 'Horarios', 'grid'], ['tramites', 'Permisos y espacios', 'inbox', 'Permisos']];
 const ed = () => S.puedeEditar(), adm = () => S.esAdmin();
 const lunes = () => L.lunesDe(ui.fecha);
 const cursosOrd = () => all('cursos').slice().sort((a, b) => a.orden - b.orden);
@@ -60,29 +60,68 @@ function syncInfo() {
   else { st = ['Conectando…', 'blue']; cls = 'busy'; }
   return { st, cls, pend, rech, e };
 }
+function renderLogin() {
+  const card = $('#login .card'); if (!card) return;
+  if (!S.modoGAS) {
+    const p = card.querySelector('.login-err');
+    if (S.estado.authCode === 403 && S.estado.error) {
+      if (p) p.textContent = S.estado.error;
+      else card.insertAdjacentHTML('beforeend', `<p class="login-err muted sm">${esc(S.estado.error)}</p>`);
+    } else if (p) p.remove();
+    return;
+  }
+  const base = CFG.BASE || '', cont = S.estado.loginUrl || '';
+  const authUrl = 'https://accounts.google.com/AccountChooser' + (cont ? '?continue=' + encodeURIComponent(cont) : '');
+  const es403 = S.estado.authCode === 403;
+  card.innerHTML = `<img src="${esc(base)}icons/escudo.png" alt="Escudo Colegio Marina de Chile" width="64" height="81">
+    <h1>Gestión</h1>
+    <p>${es403 ? esc(S.estado.error || 'Tu cuenta actual no tiene acceso a esta plataforma.') : 'Ingresa con tu cuenta institucional del colegio para continuar.'}</p>
+    <a class="btn dark wide" href="${esc(authUrl)}" target="_blank" rel="noopener">${ic('user')} ${es403 ? 'Cambiar de cuenta Google' : 'Iniciar sesión con Google'}</a>
+    <button class="btn wide" data-a="reintentar-sesion">Ya inicié sesión · Continuar</button>
+    <p class="muted sm">Al iniciar sesión con tu cuenta del colegio y volver aquí, ingresarás automáticamente.</p>`;
+}
+function renderTools(enDoc, nPend) {
+  const tools = $('.top .tools');
+  if (!tools) return;
+  let pb = $('#pend-btn');
+  if (!enDoc && ed()) {
+    if (!pb) { pb = document.createElement('button'); pb.id = 'pend-btn'; pb.type = 'button'; pb.dataset.a = 'pendientes'; tools.prepend(pb); }
+    pb.className = 'ibtn top-pend' + (nPend ? ' on' : '');
+    pb.innerHTML = `${ic(nPend ? 'alert' : 'check')}${nPend ? `<i>${nPend > 99 ? '99+' : nPend}</i>` : ''}`;
+    pb.title = nPend ? `${nPend} acción${nPend === 1 ? '' : 'es'} pendiente${nPend === 1 ? '' : 's'}` : 'Sin acciones pendientes';
+    pb.setAttribute('aria-label', pb.title);
+  } else if (pb) pb.remove();
+}
 function render(fondo) {
   const a = document.activeElement; // una actualización de fondo (sincronización) no debe pisar lo que se está escribiendo en línea
   if (fondo === true && a && a.closest && a.closest('#view') && a.dataset.inline) { pendFondo = true; return; }
   pendFondo = false;
   if (S.esDocente() && !DOC_RUTAS.includes(ui.view)) { ui.view = 'mi-dia'; cerrarModal(); try { history.replaceState(null, '', '#mi-dia'); } catch { } }
-  const enDoc = S.esDocente() || DOC_RUTAS.includes(ui.view), NAV = enDoc ? VISTAS_DOC : VISTAS;
-  $('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" class="pill ${ui.view === k || (k === 'hoy' && ui.view === 'plan') ? 'on' : ''}">${n}</a>`).join('');
+  const enDoc = S.esDocente() || DOC_RUTAS.includes(ui.view), NAV = enDoc ? VISTAS_DOC : VISTAS, nSol = !enDoc && ed() ? solPend().length : 0;
+  const nPend = !enDoc && ed() && all('funcionarios').length ? pendientes().length : 0;
+  renderTools(enDoc, nPend);
+  $('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" class="pill ${ui.view === k || (k === 'hoy' && ui.view === 'plan') ? 'on' : ''}">${n}${k === 'tramites' && nSol ? `<i>${nSol}</i>` : ''}</a>`).join('');
   { const cfg = document.querySelector('.tools a[href="#config"]'); if (cfg) cfg.hidden = S.esDocente(); }
-  $('#bnav').innerHTML = NAV.map(([k, n, i]) => `<a href="#${k}" class="${ui.view === k || (k === 'hoy' && ui.view === 'plan') ? 'on' : ''}">${ic(i)}<span>${n}</span></a>`).join('');
+  $('#bnav').innerHTML = NAV.map(([k, n, i, nm]) => `<a href="#${k}" class="${ui.view === k || (k === 'hoy' && ui.view === 'plan') ? 'on' : ''}">${ic(i)}<span>${nm || n}</span></a>`).join('');
   const { st, cls, pend, rech, e } = syncInfo(), syncEl = $('#sync');
-  syncEl.className = 'sync' + (cls ? ' ' + cls : '') + (Date.now() < flashGuardadoHasta ? ' saved-flash' : '');
+  syncEl.className = 'ibtn sync' + (cls ? ' ' + cls : '') + (Date.now() < flashGuardadoHasta ? ' saved-flash' : '');
   syncEl.dataset.a = 'ver-sync';
   syncEl.setAttribute('role', 'button');
   syncEl.tabIndex = 0;
-  syncEl.innerHTML = `<span class="dot ${st[1]}"></span><span class="lbl">${st[0]}</span>`;
-  syncEl.title = e.error || (e.email ? `${e.email} · ${e.rol}${e.rev ? ' · rev ' + e.rev : ''} (ver estado de guardado)` : 'Ver estado de guardado');
+  syncEl.innerHTML = `${ic('cloud')}<span class="dot ${st[1]}"></span>`;
+  syncEl.title = `${st[0]}${e.error ? ' · ' + e.error : e.email ? ` · ${e.email} (${e.rol}${e.rev ? ' · rev ' + e.rev : ''})` : ''}`;
+  syncEl.setAttribute('aria-label', syncEl.title);
   const v = $('#view'), y = window.scrollY;
   if (!all('funcionarios').length && ui.view !== 'config') v.innerHTML = vacio();
-  else v.innerHTML = ({ hoy: vHoy, semana: vSemana, calendario: vCal, horarios: vHorarios, ...D.vistas, plan: () => P.vPlan(head), config: vCfg, revision: vRevision }[ui.view] || vHoy)();
+  else v.innerHTML = ({ hoy: vHoy, semana: vSemana, calendario: vCal, horarios: vHorarios, tramites: vTramites, ...D.vistas, plan: () => P.vPlan(head), config: vCfg, revision: vRevision }[ui.view] || vHoy)();
   window.scrollTo(0, y);
-  $('#login').hidden = !(S.nube && !S.sesionValida() && !S.estado.rol);
+  const mostrarLogin = !!(S.nube && !S.sesionValida() && (!S.estado.rol || S.modoGAS));
+  $('#login').hidden = !mostrarLogin;
+  if (mostrarLogin) renderLogin();
   let ban = '';
-  if (S.nube && !S.sesionValida() && e.rol) {
+  if (mostrarLogin) {
+    ban = '';
+  } else if (S.nube && !S.sesionValida() && e.rol) {
     ban = `<div class="banner">${ic('alert')}<div>Sesión expirada: ves la copia guardada en este dispositivo.${pend ? ` Hay <b>${pend}</b> cambio${pend === 1 ? '' : 's'} pendiente${pend === 1 ? '' : 's'} de subir.` : ''}</div><button class="btn sm" data-a="relogin">Iniciar sesión</button></div>`;
   } else if (S.nube && rech > 0) {
     ban = `<div class="banner pink">${ic('alert')}<div><b>${rech} cambio${rech === 1 ? '' : 's'} rechazado${rech === 1 ? '' : 's'} por la Hoja de Google:</b> no pudieron guardarse en la nube.</div><button class="btn sm dark" data-a="ver-sync">Revisar y recuperar</button></div>`;
@@ -135,27 +174,24 @@ function tarjetaAusencia(a, fecha) {
       : `<p class="muted sm pad">${a.func_id ? sinClasesTxt(a, fecha) : 'Persona externa a la nómina: sin horario registrado.'}</p>`}</div>`;
 }
 function vHoy() {
-  const f = ui.fecha, r0 = L.resumenDia(f), w = L.semanaDe(f), sin = r0.afectados - r0.cubiertos, p = r0.afectados ? r0.cubiertos / r0.afectados : 1;
+  const f = ui.fecha, r0 = L.resumenDia(f), w = L.semanaDe(f), sin = r0.afectados - r0.cubiertos;
   // En «Ausencias y cobertura» solo quienes dejan clases ese día; los demás (asistentes, docentes sin horas lectivas ese día) van a «Actividades del día».
   const sinHoras = r0.aus.filter(a => !L.afectados({ ...a, jornada: 'AMBAS' }, f).length), r = { ...r0, aus: r0.aus.filter(a => !sinHoras.includes(a)) };
   const evs = r.eventos.slice().sort((a, b) => L.ordenSec(a) - L.ordenSec(b) || L.horaInicio(a) - L.horaInicio(b)); // información primero, externas al final; dentro, por hora
   const evl = l => l.length ? l.map(e => evChip(e)).join('') : '<p class="muted sm">Sin actividades.</p>';
-  return head(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)], `${L.fechaLarga(f)} · ${L.etiquetaSemana(w)}`, navFecha(1, f === L.hoy() ? 'Hoy' : 'Ir a hoy') + (ed() ? (n => `<button class="btn ${n ? 'pend-on' : ''}" data-a="pendientes">${ic(n ? 'alert' : 'check')} Acciones pendientes${n ? ` <i class="pend-n">${n}</i>` : ''}</button>`)(pendientes().length) + `<button class="btn" data-a="nueva-susp">${ic('cal')} Curso sin clases</button><button class="btn dark" data-a="nueva-aus">${ic('plus')} Registrar ausencia</button>` : '')) +
-    `<div class="grid3">
-      <div class="card kpi"><div class="kh"><span class="avatar pink">${ic('user')}</span><span>Ausencias<br> con clases</span></div><div class="big">${r.aus.length}</div><div class="kf">${r.aus.length ? esc(r.aus.slice(0, 3).map(a => nc(nomAus(a) || a.nombre)).join(', ')) + (r.aus.length > 3 ? '…' : '') : 'Dotación completa'}</div></div>
-      <div class="card kpi"><div class="kh"><span class="avatar ${sin ? 'amber' : 'green'}">${ic(sin ? 'alert' : 'check')}</span><span>Bloques<br> sin cubrir</span></div><div class="big">${sin}<sup class="${sin ? 'dn' : 'up'}">${r.cubiertos}/${r.afectados} cubiertos</sup></div><div class="bar"><i class="${sin ? 'pink' : 'green'}" style="width:${Math.round(p * 100)}%"></i></div></div>
-      <div class="card kpi"><div class="kh"><span class="avatar blue">${ic('cal')}</span><span>Semana<br> de clases</span><a class="ibtn" href="#semana" aria-label="Ver semana">${ic('arrow')}</a></div><div class="big">${w && w.num ? w.num : '—'}<sup>${w ? `Semestre ${esc(w.semestre)}` : ''}</sup></div><div class="kf">${r.eventos.length} actividad${r.eventos.length === 1 ? '' : 'es'} hoy${L.cumplesEntre(f, f).length ? ' · 🎂 ' + L.cumplesEntre(f, f).length + ' cumpleaños' : ''}</div></div>
-    </div>
-    ${cardSolicitudes()}
+  const titHoy = `<span class="tit-nav"><button class="ibtn sm" data-a="fecha" data-n="-1" aria-label="Día anterior">${ic('left')}</button><button class="tit-btn" data-a="fecha-hoy" title="Ir a hoy">${esc(f === L.hoy() ? 'Hoy' : L.DIAS[L.dow(f)])}</button><button class="ibtn sm" data-a="fecha" data-n="1" aria-label="Día siguiente">${ic('right')}</button></span>${w ? ` <span class="sem-pill">${esc(L.etiquetaSemana(w))}${w.semestre ? ` · Sem. ${esc(w.semestre)}` : ''}</span>` : ''}`;
+  const actsHoy = ed() ? `<button class="btn sm" data-a="nueva-susp">${ic('cal')} Sin clases</button><button class="btn sm" data-a="nuevo-ev" data-f="${f}">${ic('plus')} Actividad</button><button class="btn sm dark" data-a="nueva-aus">${ic('plus')} Ausencia</button>` : '';
+  return head(titHoy, L.fechaLarga(f), actsHoy) +
+    `${cardSolicitudes()}
     ${P.bloqueHoy(f)}
     <div class="grid2w">
-      <div class="card"><div class="ch"><h3>Ausencias y cobertura</h3>${r.afectados ? `<div class="dmini">${donut(p, sin ? 'var(--pink)' : 'var(--green)')}<b>${Math.round(p * 100)}%</b></div>` : ''}</div>
+      <div class="card"><div class="ch"><h3>Ausencias y cobertura${r.afectados ? ` <span class="ch-meta">${r.cubiertos}/${r.afectados} cubiertos</span>` : ''}</h3>${sin ? `<span class="tag pink">${sin} sin cubrir</span>` : r.afectados ? '<span class="tag green">Cubierto</span>' : ''}</div>
         ${r.aus.length ? r.aus.map(a => tarjetaAusencia(a, f)).join('') : `<div class="okbox">${ic('check')}<p>${r.sinAccion.length || sinHoras.length ? 'Sin ausencias que requieran reemplazo hoy.' : 'Sin ausencias registradas para este día.'}</p></div>`}
         ${r.sinAccion.length ? `<p class="muted sm sin-accion">También ausentes, sin acción: ${r.sinAccion.map(a => `<button class="lnk" data-a="reemp" data-id="${a.id}">${esc(nc(nomAus(a)))}</button> <span>(${L.modoReemp(a) === 'contratado' ? 'reemplazo contratado: ' + esc(nc(L.cob(a)['*|*'])) : 'no requiere reemplazo'})</span>`).join(' · ')}</p>` : ''}</div>
       <div class="col">
-        <div class="card"><div class="ch"><h3>Actividades del día</h3>${ed() ? `<button class="ibtn" data-a="nuevo-ev" data-f="${f}" aria-label="Agregar actividad">${ic('plus')}</button>` : ''}</div>
+        <div class="card"><div class="ch"><h3>Actividades del día</h3></div>
           ${evl(evs)}${L.suspensionesDe(f).length ? `<h4>Cursos sin clases</h4><div class="chips">${L.suspensionesDe(f).map(x => `<button class="chip susp" ${ed() ? `data-a="edit-susp" data-id="${x.id}"` : ''} title="${esc(x.motivo || '')}">${esc(String(x.cursos).split(',').map(c => L.cursoCorto(c.trim())).join(', '))}${L.textoTramo(x.jornada) ? ' · ' + esc(L.textoTramo(x.jornada)) : ''} <small>${esc(x.motivo || '')}</small></button>`).join('')}</div><p class="muted sm">Sus docentes quedan disponibles para reemplazos en esas horas.</p>` : ''}${sinHoras.length ? `<h4>Ausentes sin clases que cubrir</h4><div class="chips">${sinHoras.map(a => `<button class="chip" data-a="${/^(LICENCIA|ADMINISTRATIVO|ADMIN_MEDIO)$/.test(a.tipo) ? 'reemp' : 'edit-aus'}" data-id="${a.id}" title="${esc((L.AUS_TIPOS[a.tipo] || a.tipo) + (L.textoTramo(a.jornada) ? ' · ' + L.textoTramo(a.jornada) : ''))}">${esc(nc(nomAus(a)))} <small>${esc(L.AUS_TIPOS[a.tipo] || a.tipo)}</small></button>`).join('')}</div>` : ''}${L.cumplesEntre(f, f).length ? `<h4>🎂 Cumpleaños</h4><div class="chips">${L.cumplesEntre(f, f).map(c => { const cid = c.func_id || c.id, ok = adm() || (ed() && /^CU/.test(cid)); return `<button class="chip cum" data-a="${ok ? 'edit-cum' : 'nada'}" data-id="${esc(cid)}">${esc(L.nombreCumple(c))}</button>`; }).join('')}</div>` : ''}</div>
-        <div class="card parte"><h3>Parte diario</h3><p class="muted sm">Texto y tabla listos para Gmail o WhatsApp con las ausencias, reemplazos y actividades.</p><button class="btn dark wide" data-a="parte">${ic('mail')} Generar parte de las 08:00</button></div>
+        <div class="card parte parte-row"><div><h3>Parte diario</h3><p class="muted sm">Listo para Gmail o WhatsApp.</p></div><button class="btn sm dark" data-a="parte">${ic('mail')} Generar 08:00</button></div>
       </div>
     </div>`;
 }
@@ -415,8 +451,8 @@ function vSemana() {
   }
   g += '</div>';
   const ley = [LEY_SEC[0], ['cum', 'Cumpleaños'], ...LEY_SEC.slice(1), ['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar']];
-  const btnCum = adm() || (ed() && all('cumpleanos').length && !all('funcionarios').some(f => f.cumpleanos)) ? `<button class="btn" data-a="edit-cum" data-id="" data-f="${l}">🎂 Cumpleaños</button>` : '';
-  return head(w ? L.etiquetaSemana(w) : 'Semana', `${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))} ${l.slice(0, 4)}${w ? ` · Semestre ${esc(w.semestre)}` : ' · fuera del año lectivo'}`, navFecha(7, 'Semana actual') + (ed() ? `<button class="btn ${E ? 'on' : ''}" data-a="modo-edit" aria-pressed="${E}">${E ? ic('check') + ' Terminar edición' : 'Modo edición'}</button>${btnCum}` : '') + `<button class="btn" data-a="pdf">PDF carta</button><button class="btn dark" data-a="boletin">${ic('mail')} Boletín del viernes</button>`) +
+  const btnCum = adm() || (ed() && all('cumpleanos').length && !all('funcionarios').some(f => f.cumpleanos)) ? `<button class="btn sm" data-a="edit-cum" data-id="" data-f="${l}">🎂 Cumpleaños</button>` : '';
+  return head(w ? L.etiquetaSemana(w) : 'Semana', `${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))} ${l.slice(0, 4)}${w ? ` · Semestre ${esc(w.semestre)}` : ' · fuera del año lectivo'}`, navFecha(7, 'Semana actual') + (ed() ? `<button class="btn sm ${E ? 'on' : ''}" data-a="modo-edit" aria-pressed="${E}">${E ? ic('check') + ' Terminar edición' : ic('edit') + ' Modo edición'}</button>${btnCum}` : '') + `<button class="btn sm" data-a="pdf">${ic('doc')} PDF carta</button><button class="btn sm dark" data-a="boletin">${ic('mail')} Boletín del viernes</button>`) +
     (E ? `<div class="editbar">${ic('alert')}<div><b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). Las actividades agrupadas se separan en burbujas para editarlas. ${nev} actividades esta semana${ndup ? ` · <b>${ndup} posible${ndup > 1 ? 's' : ''} duplicado${ndup > 1 ? 's' : ''}</b> marcado${ndup > 1 ? 's' : ''} en amarillo` : ''}.</div></div>` : '') +
     `<div class="card nopad semana ${E ? 'editing' : ''}">${g}</div>
      <div class="legend semleg">${ley.map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}</div>`;
@@ -458,18 +494,25 @@ function vCal() {
     }
   } while (L.pd(d).getUTCMonth() === m);
   const cnt = {}; for (const e of all('eventos')) if (L.enMensual(e)) cnt[e.fecha.slice(0, 7)] = (cnt[e.fecha.slice(0, 7)] || 0) + 1;
-  return head(`${L.MESES[m]} ${y}`, `${cnt[ui.mes] || 0} evento${cnt[ui.mes] === 1 ? "" : "s"} este mes · arrastra un evento para cambiarlo de día`, ed() ? `<button class="btn dark" data-a="nuevo-ev" data-m="SI" data-f="${ui.mes === L.hoy().slice(0, 7) ? L.hoy() : ui.mes + '-01'}">${ic('plus')} Nuevo evento</button>` : '') +
-    `<div class="pills scroll">${L.MESES.map((n, i) => i < 2 ? '' : `<button class="pill ${i === m ? 'on' : ''}" data-a="mes" data-m="${y}-${String(i + 1).padStart(2, '0')}">${n.slice(0, 3)}<i>${cnt[`${y}-${String(i + 1).padStart(2, '0')}`] || ''}</i></button>`).join('')}</div>
-     <div class="pills scroll"><button class="pill sm ${ui.secMes ? '' : 'on'}" data-a="sec-mes" data-v="">Todas las secciones</button>${Object.entries(L.SECCIONES).map(([k, n]) => `<button class="pill sm ${ui.secMes === k ? 'on' : ''}" data-a="sec-mes" data-v="${k}"><i class="sw k-${K_SEC[k]}"></i>${n}</button>`).join('')}</div>
-     <div class="pills scroll"><button class="pill sm ${ui.rutMes ? 'on' : ''}" data-a="rut-mes" aria-pressed="${ui.rutMes}">${ui.rutMes ? 'Ocultar' : 'Mostrar'} rutina semanal</button><span class="muted sm">El mensual muestra solo actividades específicas; la rutina (reuniones fijas, talleres y reforzamientos) está en la vista Semana.</span></div>
+  return head(`${L.MESES[m]} ${y}`, `${cnt[ui.mes] || 0} evento${cnt[ui.mes] === 1 ? "" : "s"} este mes · arrastra un evento para cambiarlo de día`, ed() ? `<button class="btn sm dark" data-a="nuevo-ev" data-m="SI" data-f="${ui.mes === L.hoy().slice(0, 7) ? L.hoy() : ui.mes + '-01'}">${ic('plus')} Evento</button>` : '') +
+    `<div class="pills scroll">${L.MESES.map((n, i) => i < 2 ? '' : `<button class="pill sm ${i === m ? 'on' : ''}" data-a="mes" data-m="${y}-${String(i + 1).padStart(2, '0')}">${n.slice(0, 3)}<i>${cnt[`${y}-${String(i + 1).padStart(2, '0')}`] || ''}</i></button>`).join('')}</div>
+     <div class="pills scroll"><button class="pill sm ${ui.secMes ? '' : 'on'}" data-a="sec-mes" data-v="">Todas</button>${Object.entries(L.SECCIONES).map(([k, n]) => `<button class="pill sm ${ui.secMes === k ? 'on' : ''}" data-a="sec-mes" data-v="${k}"><i class="sw k-${K_SEC[k]}"></i>${n}</button>`).join('')}<span class="sep"></span><button class="pill sm ${ui.rutMes ? 'on' : ''}" data-a="rut-mes" aria-pressed="${ui.rutMes}">${ui.rutMes ? 'Ocultar' : 'Ver'} rutina</button></div>
      <div class="card nopad"><div class="cal">${g}</div></div>
-     <div class="legend semleg">${LEY_SEC.concat(ui.rutMes ? [['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar']] : []).map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}<span>Mismos colores que la vista Semana</span></div>`;
+     <div class="legend semleg">${LEY_SEC.concat(ui.rutMes ? [['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar']] : []).map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}</div>`;
 }
 
-// ============ HORARIOS (con espacios, actividades permanentes y licencias) ============
-const SECS = [['hor', 'Horarios', 'grid'], ['esp', 'Espacios', 'pin'], ['mat', 'Actividades permanentes', 'week'], ['lic', 'Licencias y permisos', 'user']];
-const secTabs = () => `<div class="pills sec">${SECS.map(([k, n, i]) => `<button class="pill ${ui.hSec === k ? 'on' : ''}" data-a="hsec" data-v="${k}">${ic(i)} ${n}</button>`).join('')}</div>`;
-function vHorarios() { return ({ esp: vEsp, mat: vMat, lic: vLic }[ui.hSec] || vHor)(); }
+// ============ HORARIOS (área informativa: horarios y actividades permanentes) ============
+const HOR_SECS = [['hor', 'Horarios', 'grid'], ['mat', 'Actividades permanentes', 'week']];
+const horTabs = () => `<div class="pills sec">${HOR_SECS.map(([k, n, i]) => `<button class="pill ${ui.hSec === k ? 'on' : ''}" data-a="hsec" data-v="${k}">${ic(i)} ${n}</button>`).join('')}</div>`;
+function vHorarios() { return ({ mat: vMat }[ui.hSec] || vHor)(); }
+
+// ============ PERMISOS Y ESPACIOS (licencias, permisos y espacios) ============
+const TRAM_SECS = [['lic', 'Licencias y permisos', 'user'], ['esp', 'Espacios', 'pin']];
+const tramTabs = () => {
+  const nSol = ed() ? solPend().length : 0;
+  return `<div class="pills sec">${TRAM_SECS.map(([k, n, i]) => `<button class="pill ${ui.tSec === k ? 'on' : ''}" data-a="tsec" data-v="${k}">${ic(i)} ${n}${k === 'lic' && nSol ? `<i>${nSol}</i>` : ''}</button>`).join('')}</div>`;
+};
+function vTramites() { return ({ esp: vEsp }[ui.tSec] || vLic)(); }
 
 /** Matriz de actividades permanentes: lo que se repite cada semana (talleres, reforzamientos, reuniones fijas).
  * Las terminadas siguen en la lista (en gris, «Terminó …»); en Semana y Calendario solo salen hasta su término. Dos vistas: lista por día u horario semanal. */
@@ -501,9 +544,9 @@ function vMat() {
     };
     return `<div class="mgrid-w"><div class="mgrid" style="grid-template-columns:48px ${anchos.map(n => `minmax(${n * 76}px, ${n}fr)`).join(' ')}"><div class="mgt"><div class="mgd-h"></div><div class="mgt-b" style="height:${alto}px">${Array.from({ length: (B - A) / 60 + 1 }, (_, i) => `<span style="top:${i * 60 * ppm}px">${hh(A / 60 + i)}:00</span>`).join('')}</div></div>${L5.map(dia).join('')}</div></div>`;
   };
-  return head('Actividades permanentes', 'Matriz semanal fija: se repite cada semana de clases (no en feriados ni recesos). Las terminadas quedan aquí en gris; en Semana y Calendario aparecen solo hasta su término.', adm() ? `<button class="btn dark" data-a="nueva-mat" data-d="1" data-c="${esc(ui.matCat || 'TALLER_ACLE')}">${ic('plus')} Nueva actividad</button>` : '') + secTabs() +
-    `<div class="row mat-bar"><div class="pills scroll"><button class="pill sm ${ui.matCat ? '' : 'on'}" data-a="mat-cat" data-v="">Todas<i>${base.length}</i></button>${cats.map(([k, n]) => `<button class="pill sm ${ui.matCat === k ? 'on' : ''}" data-a="mat-cat" data-v="${k}"><span class="dot k-${kRut({ categoria: k })}"></span>${n}<i>${base.filter(m => m.categoria === k).length}</i></button>`).join('')}${nFin ? `<span class="sep"></span><button class="pill sm ${ui.matSoloVig ? 'on' : ''}" data-a="mat-fin" aria-pressed="${!!ui.matSoloVig}" title="Ocultar o mostrar las ${nFin} terminadas">Solo vigentes</button>` : ''}</div>
-     <div class="pills mat-vista"><button class="pill sm ${grid ? '' : 'on'}" data-a="mat-vista" data-v="">${ic('doc')} Lista</button><button class="pill sm ${grid ? 'on' : ''}" data-a="mat-vista" data-v="grid">${ic('grid')} Horario semanal</button></div></div>
+  return head('Actividades permanentes', 'Matriz semanal fija: se repite cada semana de clases (no en feriados ni recesos).', adm() ? `<button class="btn sm dark" data-a="nueva-mat" data-d="1" data-c="${esc(ui.matCat || 'TALLER_ACLE')}">${ic('plus')} Actividad</button>` : '') +
+    `<div class="vbar">${horTabs()}<span class="grow"></span><div class="pills mat-vista"><button class="pill sm ${grid ? '' : 'on'}" data-a="mat-vista" data-v="">${ic('doc')} Lista</button><button class="pill sm ${grid ? 'on' : ''}" data-a="mat-vista" data-v="grid">${ic('grid')} Semanal</button></div></div>
+    <div class="pills scroll"><button class="pill sm ${ui.matCat ? '' : 'on'}" data-a="mat-cat" data-v="">Todas<i>${base.length}</i></button>${cats.map(([k, n]) => `<button class="pill sm ${ui.matCat === k ? 'on' : ''}" data-a="mat-cat" data-v="${k}"><span class="dot k-${kRut({ categoria: k })}"></span>${n}<i>${base.filter(m => m.categoria === k).length}</i></button>`).join('')}${nFin ? `<span class="sep"></span><button class="pill sm ${ui.matSoloVig ? 'on' : ''}" data-a="mat-fin" aria-pressed="${!!ui.matSoloVig}" title="Ocultar o mostrar las ${nFin} terminadas">Solo vigentes</button>` : ''}</div>
      ${grid ? horario() : `<div class="matg">${[1, 2, 3, 4, 5].map(col).join('')}</div>`}${adm() ? '<p class="muted sm">Toca una actividad para editarla o eliminarla.</p>' : ''}`;
 }
 
@@ -694,9 +737,8 @@ function vLic() {
   const dias = a => { if (TIPO_LIC(a) !== 'adm') return Math.round((L.pd(a.hasta || a.fecha) - L.pd(a.fecha)) / 864e5) + 1; // licencias: días corridos
     let n = 0; for (let f = a.fecha; f <= (a.hasta || a.fecha); f = L.addDias(f, 1)) if (L.dow(f) <= 5) n++; return n; }; // administrativos: días hábiles
   const mesTxt = (k, paso) => { const dt = new Date(Date.UTC(y, m + paso, 1)); return dt.toISOString().slice(0, 7); };
-  return head('Licencias y permisos', `${L.MESES[m]} ${y} · licencias médicas y días administrativos registrados`, ed() ? `<button class="btn dark" data-a="nueva-lic">${ic('plus')} Registrar ausencia</button>` : '') + secTabs() + cardSolicitudes() +
-    `<div class="pills scroll"><div class="datenav"><button class="ibtn" data-a="lic-mes" data-v="${mesTxt(0, -1)}" aria-label="Mes anterior">${ic('left')}</button><button class="pill" data-a="lic-mes" data-v="${hoy.slice(0, 7)}">${L.MESES[m]}</button><button class="ibtn" data-a="lic-mes" data-v="${mesTxt(0, 1)}" aria-label="Mes siguiente">${ic('right')}</button></div><span class="sep"></span>
-     ${[['LA', 'Licencias y administrativos'], ['lic', 'Licencias médicas'], ['adm', 'Administrativos'], ['TODAS', 'Todas las ausencias']].map(([k, n]) => `<button class="pill sm ${ui.licTipo === k ? 'on' : ''}" data-a="lic-tipo" data-v="${k}">${k === 'lic' || k === 'adm' ? `<span class="lic-dot ${k}"></span>` : ''}${n}</button>`).join('')}</div>
+  return head('Licencias y permisos', `${L.MESES[m]} ${y} · licencias médicas y días administrativos registrados`, `<div class="datenav"><button class="ibtn" data-a="lic-mes" data-v="${mesTxt(0, -1)}" aria-label="Mes anterior">${ic('left')}</button><button class="pill" data-a="lic-mes" data-v="${hoy.slice(0, 7)}">${L.MESES[m]}</button><button class="ibtn" data-a="lic-mes" data-v="${mesTxt(0, 1)}" aria-label="Mes siguiente">${ic('right')}</button></div>` + (ed() ? `<button class="btn sm dark" data-a="nueva-lic">${ic('plus')} Ausencia</button>` : '')) + tramTabs() + cardSolicitudes() +
+    `<div class="pills scroll">${[['LA', 'Licencias y administrativos'], ['lic', 'Licencias médicas'], ['adm', 'Administrativos'], ['TODAS', 'Todas las ausencias']].map(([k, n]) => `<button class="pill sm ${ui.licTipo === k ? 'on' : ''}" data-a="lic-tipo" data-v="${k}">${k === 'lic' || k === 'adm' ? `<span class="lic-dot ${k}"></span>` : ''}${n}</button>`).join('')}</div>
      <div class="card nopad"><div class="cal cal5">${g}</div></div>
      ${licMes(ui.licMes)}
      <div class="card"><h3>Vigentes y próximas</h3>${prox.length ? `<div class="lic-list">${prox.map(a => `<div class="lic-row" data-a="reemp" data-id="${a.id}"><span class="lic-dot ${TIPO_LIC(a)}"></span><b>${esc(nc(nomAus(a)))}</b><span>${esc(L.AUS_TIPOS[a.tipo] || a.tipo)}</span><span>${L.fechaCorta(a.fecha)}${a.hasta && a.hasta !== a.fecha ? ' al ' + L.fechaCorta(a.hasta) : ''} · ${dias(a)} día${dias(a) > 1 ? 's' : ''}${TIPO_LIC(a) === 'adm' ? ' hábil' + (dias(a) > 1 ? 'es' : '') : ''}${a.fecha <= hoy ? ' · <b>en curso</b>' : ''}</span><span class="${resumenReemp(a) ? '' : 'sin-r'}">${esc(resumenReemp(a) || 'Sin reemplazo')}</span></div>`).join('')}</div>` : '<p class="muted">No hay licencias ni permisos vigentes.</p>'}</div>
@@ -724,14 +766,14 @@ function grillaHor(blocks, rows, modo, pref) {
   return g + '</div>';
 }
 function vHor() {
-  const tabs = `<div class="pills"><button class="pill ${ui.hTab === 'curso' ? 'on' : ''}" data-a="htab" data-v="curso">Por curso</button><button class="pill ${ui.hTab === 'docente' ? 'on' : ''}" data-a="htab" data-v="docente">Por docente / PIE</button><button class="pill ${ui.hTab === 'sabana' ? 'on' : ''}" data-a="htab" data-v="sabana">Sábana comparativa</button></div>`;
-  const l = lunes(), w = L.semanaDe(l), hd = head('Horarios', `${L.etiquetaSemana(w)} · ${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))}`, navFecha(7, 'Semana actual')) + secTabs();
+  const tabs = `<div class="pills"><button class="pill sm ${ui.hTab === 'curso' ? 'on' : ''}" data-a="htab" data-v="curso">Por curso</button><button class="pill sm ${ui.hTab === 'docente' ? 'on' : ''}" data-a="htab" data-v="docente">Por docente / PIE</button><button class="pill sm ${ui.hTab === 'sabana' ? 'on' : ''}" data-a="htab" data-v="sabana">Sábana</button></div>`;
+  const l = lunes(), w = L.semanaDe(l), hd = head('Horarios', `${L.etiquetaSemana(w)} · ${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))}`, navFecha(7, 'Semana actual')) + `<div class="vbar">${horTabs()}<span class="grow"></span>${tabs}</div>`;
   if (ui.hTab === 'docente') {
-    const f = get('funcionarios', ui.func) || funcOrd()[0]; if (!f) return hd + tabs; ui.func = f.id;
+    const f = get('funcionarios', ui.func) || funcOrd()[0]; if (!f) return hd; ui.func = f.id;
     const bs = all('bloques').filter(b => b.func_id === f.id), usados = new Set(bs.map(b => L.bloqueDe(b.ini, b.fin))), rows = L.BLOQUES.filter(r => usados.has(r.c) || (r.c !== 'M8' && r.c !== 'T7'));
     const hrs = t => (bs.filter(b => t.includes(b.tipo)).reduce((s, b) => s + L.tmin(b.fin) - L.tmin(b.ini), 0) / 60).toFixed(1).replace('.0', '');
     const jef = jefaturaDe(f), pies = L.cursosProfPieDe(f.id).map(c => L.cursoCorto(c.id));
-    return hd + tabs + `<div class="card sel"><div class="fld grow"><label>Funcionario/a</label><select data-c="func">${[['Docentes', x => L.tieneEst(x, 'Docente')], ['Equipo PIE', x => !L.tieneEst(x, 'Docente') && L.esPIE(x)], ['Asistentes de la educación', x => !L.tieneEst(x, 'Docente') && !L.esPIE(x) && L.tieneEst(x, 'Asistente')], ['Gestión', x => L.estamentos(x).join() === 'Gestión'], ['Sin estamento', x => !L.estamentos(x).length && !L.esPIE(x)]].map(([g, es]) => { const l = funcOrd().filter(es); return l.length ? `<optgroup label="${g}">${l.map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(nc(x))}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></div>
+    return hd + `<div class="card sel"><div class="fld grow"><label>Funcionario/a</label><select data-c="func">${[['Docentes', x => L.tieneEst(x, 'Docente')], ['Equipo PIE', x => !L.tieneEst(x, 'Docente') && L.esPIE(x)], ['Asistentes de la educación', x => !L.tieneEst(x, 'Docente') && !L.esPIE(x) && L.tieneEst(x, 'Asistente')], ['Gestión', x => L.estamentos(x).join() === 'Gestión'], ['Sin estamento', x => !L.estamentos(x).length && !L.esPIE(x)]].map(([g, es]) => { const l = funcOrd().filter(es); return l.length ? `<optgroup label="${g}">${l.map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(nc(x))}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></div>
       <div class="stat"><b>${hrs(['CLASE'])} h</b><small>lectivas</small></div><div class="stat"><b>${hrs(['NOLECT'])} h</b><small>no lectivas</small></div><div class="stat"><b>${esc(f.horas_contrato || '—')}</b><small>contrato</small></div><div class="stat grow2"><b>${esc(f.departamento || '')}</b><small>${esc(f.cargo || f.estamento)}${jef ? ' · Jefatura ' + esc(L.nombreCurso(jef)) : ''}${pies.length ? ' · Prof. PIE ' + esc(pies.join(', ')) : ''}</small></div></div>
       <div class="card nopad">${grillaHor(bs, rows, 'docente', 'hf')}</div><div class="legend">${['CLASE', 'CODOC', 'NOLECT', 'AULAREC', 'COLAB', 'CONSEJO', 'COLACION'].map(t => `<span><i class="hb ${L.TIPOS[t].k}"></i>${t === 'CONSEJO' ? 'Reuniones / turnos' : L.TIPOS[t].n}</span>`).join('')}</div>`;
   }
@@ -746,15 +788,15 @@ function vHor() {
       const ea = evs.filter(e => L.eventoAfectaCurso(e, c));
       t += `<tr><th data-a="ver-curso" data-id="${esc(c.id)}">${esc(L.nombreCurso(c.id))}${ea.length ? `<i class="tag amber" title="${esc(ea.map(e => e.titulo).join(' · '))}">${ea.length} act.</i>` : ''}</th>${rows.map(r => { const bs = por[c.id + '|' + r.c] || []; if (!bs.length) return '<td class="vac">·</td>'; const b = bs[0], au = ausenteEn(f, b), cu = au && L.cob(au)[f + '|' + b.id]; return `<td class="${au ? (cu ? 'cub' : 'desc') : ''}" ${L.esMarcaElectivo(b) ? `data-a="ver-ciclo" data-dia="${d}" data-ini="${b.ini}" data-fin="${b.fin}" data-u="${esc(c.id)}"` : `data-a="edit-blq" data-id="${b.id}"`}><b>${esc(materia(b))}</b><small>${au ? (cu ? '↪ ' + esc(nc(cu)) : 'SIN DOCENTE') : L.esMarcaElectivo(b) ? 'ver electivos' : esc(nc(fn(b.func_id)))}</small></td>`; }).join('')}</tr>`;
     }
-    return hd + tabs + `<div class="pills scroll">${[1, 2, 3, 4, 5].map(x => `<button class="pill sm ${x === d ? 'on' : ''}" data-a="sabdia" data-v="${x}">${L.DIAS[x]} ${L.fechaCorta(L.addDias(l, x - 1)).slice(0, 2)}</button>`).join('')}<span class="sep"></span><button class="pill sm ${ui.sabJ === 'M' ? 'on' : ''}" data-a="sabj" data-v="M">Mañana</button><button class="pill sm ${ui.sabJ === 'T' ? 'on' : ''}" data-a="sabj" data-v="T">Tarde</button></div><div class="card nopad scrollx">${t}</tbody></table></div>`;
+    return hd + `<div class="pills scroll">${[1, 2, 3, 4, 5].map(x => `<button class="pill sm ${x === d ? 'on' : ''}" data-a="sabdia" data-v="${x}">${L.DIAS[x]} ${L.fechaCorta(L.addDias(l, x - 1)).slice(0, 2)}</button>`).join('')}<span class="sep"></span><button class="pill sm ${ui.sabJ === 'M' ? 'on' : ''}" data-a="sabj" data-v="M">Mañana</button><button class="pill sm ${ui.sabJ === 'T' ? 'on' : ''}" data-a="sabj" data-v="T">Tarde</button></div><div class="card nopad scrollx">${t}</tbody></table></div>`;
   }
-  const cs = cursosOrd(); if (!cs.length) return hd + tabs;
+  const cs = cursosOrd(); if (!cs.length) return hd;
   let c = get('cursos', ui.curso); if (!c) { c = cs.find(x => !ui.ciclo || L.cicloCurso(x) === ui.ciclo) || cs[0]; ui.curso = c.id; } ui.ciclo = L.cicloCurso(c);
   const bs = all('bloques').filter(b => b.curso_id === c.id && (b.tipo === 'CLASE' || b.tipo === 'CODOC')), usados = new Set(bs.filter(b => b.tipo === 'CLASE').map(b => L.bloqueDe(b.ini, b.fin)));
   const rows = L.BLOQUES.filter(r => usados.has(r.c) || ((c.jornada === 'TARDE' ? r.j === 'T' : r.j === 'M') && r.c !== 'M8' && r.c !== 'T7'));
   const al = []; for (let i = 0; i < 5; i++) for (const e of L.eventosDe(L.addDias(l, i))) if (L.eventoAfectaCurso(e, c)) al.push(e);
   const pPie = L.profPieDe(c), eqRest = pPie ? L.restoEquipoPie(c).map(nc).join(', ') : equipoPie(c);
-  return hd + tabs + `<div class="pills scroll">${L.CICLOS.map(x => `<button class="pill sm ${x === ui.ciclo ? 'on' : ''}" data-a="ciclo" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  return hd + `<div class="pills scroll">${L.CICLOS.map(x => `<button class="pill sm ${x === ui.ciclo ? 'on' : ''}" data-a="ciclo" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="pills scroll">${cs.filter(x => L.cicloCurso(x) === ui.ciclo).map(x => `<button class="pill sm ${x.id === c.id ? 'on' : ''}" data-a="curso" data-v="${esc(x.id)}">${esc(L.nombreCurso(x.id))}</button>`).join('')}</div>
     ${al.length ? `<div class="alerts">${al.map(e => `<div class="alert" data-a="edit-ev" data-id="${e.id}">${ic('alert')}<div><b>${L.DIAS[L.dow(e.fecha)]} ${L.fechaCorta(e.fecha)}${e.hora ? ' · ' + esc(e.hora) : ''}</b> ${esc(e.titulo)}</div></div>`).join('')}</div>` : ''}
     <div class="card sel"><div class="stat grow2"><b>${esc(L.nombreCurso(c.id))}</b><small>${esc(L.nombreEspacio(c.sala_id) || 'Sala por definir')} · Jornada ${c.jornada === 'TARDE' ? 'tarde' : 'mañana'}</small></div><div class="stat grow"><b>${esc(nc(c.profesor_jefe_id || c.profesor_jefe) || '—')}</b><small>Profesor/a jefe</small></div><div class="stat grow"><b>${esc(nc(pPie) || '—')}</b><small>Profesor/a PIE</small></div><div class="stat grow"><b class="sm">${esc(eqRest || '—')}</b><small>Equipo PIE</small></div></div>
@@ -775,13 +817,14 @@ function ocupacion(id) {
 }
 function vEsp() {
   const esp = all('espacios').filter(s => s.edificio === ui.edificio).sort(L.porOrdenEsp);
-  const acc = adm() ? `<button class="btn ${ui.espOrd ? 'dark' : ''}" data-a="esp-ord">${ic(ui.espOrd ? 'check' : 'grid')} ${ui.espOrd ? 'Listo' : 'Ordenar'}</button><button class="btn dark" data-a="edit-esp" data-id="">${ic('plus')} Nuevo espacio</button>` : '';
-  if (ui.espOrd && adm()) return head('Espacios', 'Ordena los espacios como se recorren en el edificio: así es más fácil ubicarlos al pedir o reservar', acc) + secTabs() +
-    `<div class="pills scroll">${Object.entries(L.EDIFICIOS).map(([k, n]) => `<button class="pill ${k === ui.edificio ? 'on' : ''}" data-a="edif" data-v="${k}">${n}<i>${all('espacios').filter(s => s.edificio === k).length}</i></button>`).join('')}</div>
+  const acc = adm() ? `<button class="btn sm ${ui.espOrd ? 'dark' : ''}" data-a="esp-ord">${ic(ui.espOrd ? 'check' : 'grid')} ${ui.espOrd ? 'Listo' : 'Ordenar'}</button><button class="btn sm dark" data-a="edit-esp" data-id="">${ic('plus')} Espacio</button>` : '';
+  const top = head('Espacios', ui.espOrd && adm() ? 'Ordena los espacios como se recorren en el edificio' : 'Capacidad, encargado y ocupación por bloque de cada dependencia', acc) + tramTabs();
+  if (ui.espOrd && adm()) return top +
+    `<div class="pills scroll">${Object.entries(L.EDIFICIOS).map(([k, n]) => `<button class="pill sm ${k === ui.edificio ? 'on' : ''}" data-a="edif" data-v="${k}">${n}<i>${all('espacios').filter(s => s.edificio === k).length}</i></button>`).join('')}</div>
      <div class="card nopad"><p class="muted sm esp-ord-ayuda">Arrastra cada espacio (o usa las flechas) para dejarlos en el orden del recorrido: por piso, pasillo o ala. La ubicación es un texto corto que ven todos, p. ej. «2° piso, pasillo norte».</p>
      <ol class="esp-ord">${esp.map((s, i) => `<li data-drop="esp:${esc(s.id)}"><span class="esp-h" data-drag="esp:${esc(s.id)}" title="Arrastrar">⋮⋮</span><b>${i + 1}</b><span class="grow"><strong>${esc(s.nombre)}</strong><input data-inline="1" data-c="esp-ubic" data-id="${esc(s.id)}" value="${esc(s.ubicacion || '')}" placeholder="Ubicación (opcional)" maxlength="60"></span><button class="ibtn sm" data-a="esp-mover" data-id="${esc(s.id)}" data-n="-1" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="ibtn sm" data-a="esp-mover" data-id="${esc(s.id)}" data-n="1" aria-label="Bajar" ${i < esp.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ol></div>`;
-  return head('Espacios', 'Capacidad, encargado y ocupación por bloque de cada dependencia', acc) + secTabs() +
-    `<div class="pills scroll">${Object.entries(L.EDIFICIOS).map(([k, n]) => `<button class="pill ${k === ui.edificio ? 'on' : ''}" data-a="edif" data-v="${k}">${n}<i>${all('espacios').filter(s => s.edificio === k).length}</i></button>`).join('')}</div>
+  return top +
+    `<div class="pills scroll">${Object.entries(L.EDIFICIOS).map(([k, n]) => `<button class="pill sm ${k === ui.edificio ? 'on' : ''}" data-a="edif" data-v="${k}">${n}<i>${all('espacios').filter(s => s.edificio === k).length}</i></button>`).join('')}</div>
      <div class="grid3">${esp.map(s => { const o = ocupacion(s.id), n = Object.keys(o).length, p = Math.round(n / (L.BLOQUES.length * 5) * 100); return `<div class="card kpi esp" data-a="ver-esp" data-id="${esc(s.id)}"><div class="kh"><span class="avatar ${p > 60 ? 'pink' : p > 25 ? 'blue' : 'green'}">${ic('pin')}</span><span>${esc(s.nombre)}</span><span class="ibtn">${ic('arrow')}</span></div><div class="big">${p}%<sup>${n} bloques/sem.</sup></div><div class="bar"><i class="${p > 60 ? 'pink' : p > 25 ? 'blue' : 'green'}" style="width:${Math.max(p, 2)}%"></i></div><div class="kf">${s.ubicacion ? esc(s.ubicacion) + ' · ' : ''}${s.capacidad ? 'Capacidad ' + esc(s.capacidad) + ' · ' : ''}${esc(nc(L.encargadoDe(s)) || 'Sin encargado')}</div></div>`; }).join('') || '<p class="muted">No hay espacios en este edificio.</p>'}</div>`;
 }
 function mEspacio(id) {
@@ -1261,6 +1304,7 @@ const A = {
   'rut-mes': () => { ui.rutMes = !ui.rutMes; },
   'nueva-mat': el => { if (adm()) mCrud('matriz', '', { dia: +el.dataset.d, categoria: el.dataset.c || 'TALLER_ACLE' }); },
   hsec: el => { ui.hSec = el.dataset.v; },
+  tsec: el => { ui.tSec = el.dataset.v; },
   reemp: el => mReemplazos(el.dataset.id),
   'rp-guardar': () => {
     const f = $('[data-form=reemp]'), a = get('ausencias', f.dataset.id); if (!a) return;
@@ -1351,7 +1395,7 @@ const A = {
   'rech-reint': el => { S.reintentarRechazado(el.dataset.id || ''); toast('Reintentando guardado…'); if ($('#modal-root .sync-m')) mSync(); },
   'rech-desc': el => { S.descartarRechazado(el.dataset.id || ''); toast('Descartado'); if ($('#modal-root .sync-m')) mSync(); },
   sync: async () => { await S.sincronizar(); if (S.estado.sync === 'ok' && !S.pendientes()) toast('Sincronizado con la Hoja' + (S.estado.rev ? ' (rev ' + S.estado.rev + ')' : ''), 'ok'); if ($('#modal-root .sync-m')) mSync(); },
-  'recargar-todo': () => { S.recargarTodo(); toast('Descargando la Hoja completa…'); }, relogin: () => { $('#login').hidden = false; },
+  'recargar-todo': () => { S.recargarTodo(); toast('Descargando la Hoja completa…'); }, relogin: () => { renderLogin(); $('#login').hidden = false; }, 'reintentar-sesion': () => { S.reintentarSesion(); },
   salir: el => { if (!el.dataset.ok) { el.dataset.ok = 1; const p = S.pendientes(); el.textContent = p ? `Hay ${p} cambios sin subir · Toca de nuevo para salir igual` : '¿Seguro? Toca de nuevo'; return; } S.cerrarSesion(true); },
   'ver-accesos': async () => { ui.acc = 'cargando'; pedir(); ui.acc = (await S.cargarAccesos()) || 'error'; pedir(); },
   'gen-sem': () => { S.bulk('semanas', L.generarSemanas(CFG.ANIO || new Date().getFullYear())); toast('Semanas lectivas generadas', 'ok'); }
@@ -1412,7 +1456,7 @@ function moverEsp(id, destino, paso) {
 
 // ============ arranque ============
 function inicioDoc() { try { return localStorage.getItem('sigutp:inicio-doc') === '1'; } catch { return false; } }
-function ruta() { let h = location.hash.slice(1); if (h === 'espacios') { h = 'horarios'; ui.hSec = 'esp'; } ui.view = S.esDocente() ? (DOC_RUTAS.includes(h) ? h : 'mi-dia') : (VISTAS.some(v => v[0] === h) || DOC_RUTAS.includes(h) || h === 'config' || h === 'plan' || h === 'revision' ? h : 'hoy'); cerrarModal(); render(); window.scrollTo(0, 0); }
+function ruta() { let h = location.hash.slice(1); if (h === 'espacios') { h = 'tramites'; ui.tSec = 'esp'; } else if (h === 'licencias') { h = 'tramites'; ui.tSec = 'lic'; } ui.view = S.esDocente() ? (DOC_RUTAS.includes(h) ? h : 'mi-dia') : (VISTAS.some(v => v[0] === h) || DOC_RUTAS.includes(h) || h === 'config' || h === 'plan' || h === 'revision' ? h : 'hoy'); cerrarModal(); render(); window.scrollTo(0, 0); }
 S.cargarLocal();
 if (S.puedeEditar() && (!S.nube || (S.estado.ultima && !S.pendientes()))) {
   const mig = all('eventos').map(L.migrarEvento).filter(Boolean); if (mig.length) S.bulk('eventos', mig); // nombres de columnas anteriores; secciones antiguas (área, nota especial) → secciones nuevas

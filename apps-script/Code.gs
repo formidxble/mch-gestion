@@ -145,13 +145,15 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); // permite incrustarla en el Google Sites del colegio
 }
 
+function urlApp_() { try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; } }
+
 /** Llamado por la app con google.script.run: la identidad la da la sesión de Google (cuentas del dominio). */
 function api(cuerpo) {
   try {
     var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-    if (!email) return JSON.stringify({ ok: false, code: 401, error: 'No se pudo identificar tu cuenta. Entra con tu cuenta del colegio.' });
+    if (!email) return JSON.stringify({ ok: false, code: 401, loginUrl: urlApp_(), error: 'No se pudo identificar tu cuenta. Entra con tu cuenta del colegio.' });
     var us = usuarioDe_(email), role = us.role;
-    if (!role) return JSON.stringify({ ok: false, code: 403, error: 'La cuenta ' + email + ' no está autorizada. Pide acceso a la Jefatura de UTP.' });
+    if (!role) return JSON.stringify({ ok: false, code: 403, loginUrl: urlApp_(), error: 'La cuenta ' + email + ' no está autorizada. Pide acceso a la Jefatura de UTP.' });
     var req = JSON.parse(cuerpo || '{}');
     if (!(req.ops || []).length) { try { respaldar_(false); } catch (e) { console.error('respaldo', e); } } // al abrir la app: copia si corresponde
     var u = { ok: true, email: email, role: role, func_id: us.func_id };
