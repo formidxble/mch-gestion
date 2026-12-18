@@ -24,7 +24,8 @@ const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; 
 const traer = r => fetch(r).then(x => { if (!x.ok) throw new Error(r); return x.arrayBuffer(); });
 const cargarFuentes = () => fuentes = fuentes || Promise.all(['regular', 'bold'].map(n => traer(((window.SIG_CONFIG || {}).BASE || '') + `vendor/outfit-${n}.ttf`).then(b64))).catch(() => null);
 
-export async function pdfSemana(l) {
+export async function pdfSemana(l, opt = {}) {
+  const crono = !!opt.crono;
   const [JsPDF, OF] = await Promise.all([jspdf(), cargarFuentes()]), doc = new JsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter', compress: true });
   let FN = 'helvetica';
   if (OF) try { doc.addFileToVFS('outfit-regular.ttf', OF[0]); doc.addFileToVFS('outfit-bold.ttf', OF[1]); doc.addFont('outfit-regular.ttf', 'Outfit', 'normal'); doc.addFont('outfit-bold.ttf', 'Outfit', 'bold'); doc.setFont('Outfit', 'normal'); FN = 'Outfit'; } catch { FN = 'helvetica'; }
@@ -43,33 +44,45 @@ export async function pdfSemana(l) {
     const sp = x => String(x || '').replace(/[–a]/g, '-').replace(/\s+/g, ''), rango = /\d\s*[-–a]\s*\d/.test(h0); // con rango solo se omite si el detalle trae el mismo
     const h = h0 && !horaEnT(e) && !(d0 && (rango ? sp(d0.hora) === sp(h0) : L.tmin(d0.hora.slice(0, 5)) === L.tmin(h0.slice(0, 5)))) ? txt(h0) : '';
     const ex = !hasDet ? [curEv(e), lugEv(e)].filter(Boolean).join(' · ') : '';
-    return { k, t: txt(e.titulo), h, ls: [...(ex ? [{ b: '', x: txt(ex) }] : []), ...det(e.detalle)] };
+    const top = h || ex ? [{ b: h, x: ex ? (h ? `(${txt(ex)})` : txt(ex)) : '' }] : [];
+    return { k, t: txt(e.titulo), h: '', ls: [...top, ...det(e.detalle)] };
   };
   const grupo = (k, t, ls) => ls.length ? [{ k, t, ls }] : [];
-  const deEv = e => [{ b: e.hora && !horaEnT(e) ? txt(e.hora) : '', x: txt(e.titulo) }, ...det(e.detalle)];
   const deMat = (m, quita) => ({ b: m.ini, x: txt(quita ? m.titulo.replace(quita, '') : m.titulo) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') });
-  const filas = [['INFO', ''], ['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']].map(([barra, nombre]) => ({ barra, nombre, cells: dias.map((f, i) => {
-    const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k);
-    if (barra === 'REF') return grupo('ref', 'Reforzamiento', L.rutinaDe(f, { REFORZAMIENTO: 1 }).map(m => deMat(m, /^reforzamiento\s+/i)));
-    if (barra === 'TAL') return grupo('tal', 'Talleres extraescolares', L.rutinaDe(f, { TALLER_ACLE: 1 }).map(m => deMat(m, /^taller(?:es)?\s+(de\s+)?/i)));
-    if (barra === 'INFO') return [...grupo('nota', '', de('INFO').flatMap(deEv)), ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))];
-    if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
-    const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
-    // bloques de funcionarios ordenados cronológicamente (simples y fijas agrupadas por estamento; con detalle como tarjeta propia)
-    const funs = L.bloquesFuncionarios(f, evs).flatMap(b => {
-      if (b.kind === 'ev') return [burbuja(KS[b.sec] || 'func', L.conHoraFija(b.e, b.fija))];
-      return grupo(KS[b.sec] || 'func', b.nombre, b.items.map(it => {
-        if (it.kind === 'fija') {
-          const m = it.m, tit = b.subtipo ? L.tituloFija(m) : m.titulo;
-          return { b: m.ini, x: txt(tit) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') };
-        }
-        const { hora, extra } = L.datosSimple(it.e, it.fija);
-        return { b: hora ? txt(hora) : '', x: txt(it.e.titulo) + (extra ? ` (${txt(extra)})` : '') };
-      }));
-    });
-    return [...funs, ...grupo('ext', 'Externas', de('EXTERNA').flatMap(deEv))];
-  }) })).filter(f => f.barra === 'ESTUDIANTES' || f.barra === 'FUNCIONARIOS' || f.cells.some(c => c.length)); // información, reforzamiento y talleres: solo si hay
-  { const t = filas.find(f => f.barra === 'TAL'); if (t && !filas.some(f => f.barra === 'REF')) t.nombre = 'Talleres y reforzamientos'; }
+  const KS = { UTP: 'func', PIE: 'pie', COLEGIO: 'col' };
+  const burbujaFunc = b => {
+    if (b.kind === 'ev') return [burbuja(KS[b.sec] || 'func', L.conHoraFija(b.e, b.fija))];
+    return grupo(KS[b.sec] || 'func', b.nombre, b.items.map(it => {
+      const m = it.m, tit = b.subtipo ? L.tituloFija(m) : m.titulo;
+      return { b: m.ini, x: txt(tit) + (m.sala_id ? ` (${txt(L.nombreEspacio(m.sala_id))})` : '') };
+    }));
+  };
+  const infoCum = (f, i, de) => [
+    ...de('INFO').map(e => burbuja('nota', e)),
+    ...grupo('cum', 'FELIZ CUMPLEAÑOS', cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f).map(c => ({ b: '', x: txt(L.nombreCumple(c)) + (L.dow(c.fecha) > 5 ? ` (${L.DIAS[L.dow(c.fecha)].slice(0, 3).toLowerCase()} ${+c.dia})` : '') })))
+  ];
+  const filas = crono
+    ? [{ barra: 'CRONO', nombre: '', cells: dias.map((f, i) => {
+        const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k);
+        const dia = L.bloquesDia(f, evs).flatMap(b => {
+          if (b.kind === 'est') return [burbuja('est', b.e)];
+          if (b.kind === 'ext') return [burbuja('ext', b.e)];
+          if (b.kind === 'ref') return grupo('ref', 'Reforzamiento', b.items.map(m => deMat(m, /^reforzamiento\s+/i)));
+          if (b.kind === 'tal') return grupo('tal', 'Talleres extraescolares', b.items.map(m => deMat(m, /^taller(?:es)?\s+(de\s+)?/i)));
+          return burbujaFunc(b);
+        });
+        return [...infoCum(f, i, de), ...dia];
+      }) }]
+    : [['INFO', ''], ['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']].map(([barra, nombre]) => ({ barra, nombre, cells: dias.map((f, i) => {
+        const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k);
+        if (barra === 'REF') return grupo('ref', 'Reforzamiento', L.rutinaDe(f, { REFORZAMIENTO: 1 }).map(m => deMat(m, /^reforzamiento\s+/i)));
+        if (barra === 'TAL') return grupo('tal', 'Talleres extraescolares', L.rutinaDe(f, { TALLER_ACLE: 1 }).map(m => deMat(m, /^taller(?:es)?\s+(de\s+)?/i)));
+        if (barra === 'INFO') return infoCum(f, i, de);
+        if (barra === 'ESTUDIANTES') return de('ESTUDIANTES').map(e => burbuja('est', e));
+        // bloques de funcionarios ordenados cronológicamente (eventos sueltos con título propio; reuniones fijas agrupadas)
+        return [...L.bloquesFuncionarios(f, evs).flatMap(burbujaFunc), ...de('EXTERNA').map(e => burbuja('ext', e))];
+      }) })).filter(f => f.barra === 'ESTUDIANTES' || f.barra === 'FUNCIONARIOS' || f.cells.some(c => c.length)); // información, reforzamiento y talleres: solo si hay
+  if (!crono) { const t = filas.find(f => f.barra === 'TAL'); if (t && !filas.some(f => f.barra === 'REF')) t.nombre = 'Talleres y reforzamientos'; }
 
   // ---- medición ----
   const recorta = (ls, max, ancho) => { if (ls.length <= max) return ls; const r = ls.slice(0, max); let u = r[max - 1]; while (u.length > 1 && doc.getTextWidth(u + '...') > ancho) u = u.slice(0, -1); r[max - 1] = u.replace(/\s+$/, '') + '...'; return r; };

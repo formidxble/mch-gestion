@@ -32,8 +32,12 @@ diciembre 2026 en `docs/traspaso-diciembre-2026.md`.
 - Secciones: INFO, ESTUDIANTES, UTP, PIE, COLEGIO, EXTERNA. Reuniones de Colegio en verde en Semana y PDF.
 - Nombres se muestran como «Nombre Apellido».
 - **Hoy:** una sola lista ordenada por sección y hora (sin separar mañana/tarde); sin hora → «Todo el día».
-- Actividades simples del personal agrupadas por estamento (UTP, PIE, «Dirección / Colegio»), manteniendo los
-  títulos de subgrupo.
+- Eventos sueltos (INFO, ESTUDIANTES, UTP, PIE, COLEGIO, EXTERNA): la sección/área define principalmente el color
+  de la tarjeta (y la fila en modo por secciones); cada evento va en su propia tarjeta con su título arriba y su
+  hora/detalles debajo. Solo las reuniones fijas de la matriz se agrupan por tipo manteniendo título de subgrupo.
+- **Semana:** incluye el tick «Orden cronológico» (`sigutp:sem-crono` en `localStorage`) para mostrar todos los
+  eventos del día en orden cronológico sin las barras «Actividades estudiantes», «Actividades funcionarios» ni
+  «Talleres y reforzamientos» (aplica también al PDF carta y al boletín).
 - Parte diario incluye el grupo «ACTIVIDADES DEL DÍA».
 - Editor de actividades: «Horarios de los cursos» muestra el horario de cada curso en la fecha de la actividad
   (no un resumen del día); cada línea del detalle admite varios cursos o ciclos.

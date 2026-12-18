@@ -564,6 +564,15 @@ h4.cob-g.g-celeste { color: #0b5d75; }
 .sync-item .row { flex: none; gap: 6px; }
 .pink { color: var(--pink); }
 .chip small.reem { margin-left: 4px; opacity: .7; font-weight: 400; }
+/* Semana: orden cronológico */
+.pchk input { min-height: 0; padding: 0; margin: 0; flex: none; }
+.sem-opc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: -6px 4px 14px; }
+.sem-chk { padding: 7px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13.5px; font-weight: 500; user-select: none; transition: border-color .15s, background .15s; }
+.sem-chk:hover { border-color: var(--navy); }
+.sem-chk:has(input:checked) { background: #e6ecf7; border-color: var(--navy); color: var(--navy); }
+.semana.crono .wk-cell.fila-crono { min-height: 220px; }
+.ev.grp .gt:last-child { margin-bottom: 0; }
+@media (max-width: 760px) { .sem-opc { margin: 0 2px 12px; } .semana.crono .wk-cell.fila-crono { min-height: 0; } }
 
 /* ===== Estética Editorial Institucional (limpia, sobria y de alta densidad) ===== */
 :root {

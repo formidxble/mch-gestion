@@ -7,7 +7,8 @@ import * as DC from './docente.js';
 
 const CFG = window.SIG_CONFIG || {};
 const { all, get, put, del } = S;
-const ui = { hSec: 'hor', tSec: 'lic', matCat: '', licMes: '', licTipo: 'LA', view: 'hoy', fecha: L.proximoHabil(L.hoy()), mes: '', hTab: 'curso', ciclo: '', curso: '', func: '', sabDia: 0, sabJ: 'M', edit: false, rutMes: false, edificio: 'ED_MATRIZ', cfg: 'datos', q: '', area: '' };
+function semCronoGuardado() { try { return localStorage.getItem('sigutp:sem-crono') === '1'; } catch { return false; } }
+const ui = { hSec: 'hor', tSec: 'lic', matCat: '', licMes: '', licTipo: 'LA', view: 'hoy', fecha: L.proximoHabil(L.hoy()), mes: '', hTab: 'curso', ciclo: '', curso: '', func: '', sabDia: 0, sabJ: 'M', edit: false, semCrono: semCronoGuardado(), rutMes: false, edificio: 'ED_MATRIZ', cfg: 'datos', q: '', area: '' };
 const VISTAS_DOC = [['mi-dia', 'Mi día', 'home'], ['mi-semana', 'Mi semana', 'week'], ['pedir', 'Pedir espacio', 'pin'], ['permisos', 'Permisos', 'user']], DOC_RUTAS = VISTAS_DOC.map(v => v[0]);
 const VISTAS = [['hoy', 'Hoy', 'home'], ['semana', 'Semana', 'week'], ['calendario', 'Calendario', 'cal'], ['horarios', 'Horarios', 'grid'], ['tramites', 'Permisos y espacios', 'inbox', 'Permisos']];
 const ed = () => S.puedeEditar(), adm = () => S.esAdmin();
@@ -222,14 +223,8 @@ const evChip = (e, edit, dup, mes) => mes ? `<div class="ev k-${kEv(e)}" ${ed() 
     // Igual que las tarjetas del calendario: título en mayúscula arriba y, debajo, la hora (con curso o lugar si no hay detalle) y el detalle.
     return `<div class="ev grp evs k-${kEv(e)} ${dup === true ? 'dup' : ''}" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}"><b class="gt">${esc(e.titulo)}</b>${hr || extra ? `<div class="gl">${hr ? `<b>${esc(hr)}</b>` : ''}${extra ? `${hr ? ' ' : ''}<span class="lug">${hr ? `(${esc(extra)})` : esc(extra)}</span>` : ''}</div>` : ''}${dup === true ? '<i class="tag amber">¿duplicado?</i>' : ''}${detalleHTML(e.detalle)}${edit === true ? evTools(e) : ''}</div>`;
   })();
-// Burbuja que agrupa varias líneas de un mismo tipo en un día (notas, cumpleaños, reforzamiento, talleres, reuniones, externas).
+// Burbuja que agrupa varias líneas de un mismo tipo en un día (cumpleaños, reforzamiento, talleres, reuniones fijas).
 const grupo = (k, titulo, lineas) => lineas.length ? `<div class="ev grp k-${k}">${titulo ? `<b class="gt">${titulo}</b>` : ''}${lineas.join('')}</div>` : '';
-const linEv = e => `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${e.hora && !horaEnTitulo(e) ? `<b>${esc(String(e.hora).replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${detalleHTML(e.detalle)}</div>`;
-// Actividad simple de funcionarios dentro de la tarjeta agrupada de su estamento (UTP, PIE o Dirección / Colegio).
-const linFuncEv = (e, fija) => {
-  const { hora, extra } = L.datosSimple(e, fija);
-  return `<div class="gl" ${ed() ? `data-drag="ev:${e.id}"` : ''} data-a="edit-ev" data-id="${e.id}">${hora ? `<b>${esc(hora.replace('-', '–'))}</b> ` : ''}${esc(e.titulo)}${extra ? ` <span class="lug">(${esc(extra)})</span>` : ''}</div>`;
-};
 // Reunión fija dentro de su burbuja: al tocarla se elige cambiarla solo ese día o en todas las semanas.
 const linFija = (m, f, corto) => `<div class="gl" ${ed() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(corto ? L.tituloFija(m) : m.titulo)}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
 const linMat = (m, quita, f) => `<div class="gl" ${adm() ? `data-a="cambiar-fija" data-id="${m.id}" data-f="${f}"` : 'data-a="nada"'}><b>${m.ini}</b> ${esc(quita ? m.titulo.replace(quita, '') : m.titulo)}${m.sala_id ? ` <span class="lug">(${esc(L.nombreEspacio(m.sala_id))})</span>` : ''}</div>`;
@@ -349,13 +344,39 @@ async function copiarTabla() {
   catch { const el = $('.parte-prev'); if (el) { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); try { if (document.execCommand('copy')) { toast('Tabla copiada: pégala en el correo', 'ok'); return true; } } catch { } } toast('Selecciona la tabla y cópiala con Ctrl+C', 'err'); return false; }
 }
 const lineasDet = (d, sangria) => L.parseDetalle(d).map(i => sangria + (i.sub !== undefined ? `-- ${i.sub} --` : [i.hora, L.textoItem(i)].filter(Boolean).join(' ')));
-function boletin(l) {
+function boletin(l, opt = {}) {
   const w = L.semanaDe(l), ln = [`BOLETÍN SEMANAL — ${L.etiquetaSemana(w)} (${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))})`, ''];
   const dias = [0, 1, 2, 3, 4].map(i => L.addDias(l, i)), cum = L.cumplesEntre(l, L.addDias(l, 6));
   const curEv = e => String(e.cursos || '').split(',').map(x => x.trim()).filter(Boolean).map(L.nombreCurso).join(', ');
   const lugEv = e => [...new Set(L.usosEspacio(e).map(u => L.nombreEspacio(u.id)).filter(Boolean))].join(', ');
   const ev = (e, pre) => { const sinDet = !String(e.detalle || '').trim(); return [`   ${pre} ${e.hora ? e.hora + ' ' : ''}${e.titulo}${sinDet && curEv(e) ? ' (' + curEv(e) + ')' : ''}${sinDet && lugEv(e) ? ' — ' + lugEv(e) : ''}`, ...lineasDet(e.detalle, '       ')]; };
   const mat = (t, ms) => ms.length ? [`   • ${t}:`, ...ms.map(m => `       ${m.ini}–${m.fin} ${m.titulo}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`)] : [];
+  const pushFunc = (b, bl) => {
+    if (bl.kind === 'grupo') {
+      b.push(`   • ${bl.nombre}:`);
+      for (const it of bl.items) {
+        const m = it.m, tit = bl.subtipo ? L.tituloFija(m) : m.titulo;
+        b.push(`       ${m.ini}–${m.fin} ${tit}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`);
+      }
+    } else {
+      b.push(...ev(L.conHoraFija(bl.e, bl.fija), '•'));
+    }
+  };
+  if (opt.crono) {
+    dias.forEach((f, i) => {
+      const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k), b = [];
+      de('INFO').forEach(e => b.push(...ev(e, '[!]')));
+      const cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f); if (cs.length) b.push('   ¡FELIZ CUMPLEAÑOS! ' + cs.map(c => L.nombreCumple(c)).join(', '));
+      for (const bl of L.bloquesDia(f, evs)) {
+        if (bl.kind === 'est' || bl.kind === 'ext') b.push(...ev(bl.e, '•'));
+        else if (bl.kind === 'ref') b.push(...mat('Reforzamiento', bl.items));
+        else if (bl.kind === 'tal') b.push(...mat('Talleres extraescolares', bl.items));
+        else pushFunc(b, bl);
+      }
+      if (b.length) ln.push(`${L.DIAS[i + 1].toUpperCase()} ${L.fechaCorta(f)}`, ...b, '');
+    });
+    return { texto: ln.join('\n'), asunto: `Boletín semanal · ${L.etiquetaSemana(w)}` };
+  }
   for (const [barra, nombre] of [['INFO', 'INFORMACIÓN'], ['ESTUDIANTES', 'ACTIVIDADES ESTUDIANTES'], ['FUNCIONARIOS', 'ACTIVIDADES FUNCIONARIOS'], ['TALLERES', 'TALLERES Y REFORZAMIENTOS']]) {
     ln.push(nombre);
     dias.forEach((f, i) => {
@@ -367,23 +388,8 @@ function boletin(l) {
       else if (barra === 'TALLERES') { const rut = L.rutinaDe(f, { REFORZAMIENTO: 1, TALLER_ACLE: 1 });
         b.push(...mat('Reforzamiento', rut.filter(m => m.categoria === 'REFORZAMIENTO')), ...mat('Talleres extraescolares', rut.filter(m => m.categoria === 'TALLER_ACLE')));
       } else {
-        for (const bl of L.bloquesFuncionarios(f, evs)) {
-          if (bl.kind === 'grupo') {
-            b.push(`   • ${bl.nombre}:`);
-            for (const it of bl.items) {
-              if (it.kind === 'fija') {
-                const m = it.m, tit = bl.subtipo ? L.tituloFija(m) : m.titulo;
-                b.push(`       ${m.ini}–${m.fin} ${tit}${m.sala_id ? ' (' + L.nombreEspacio(m.sala_id) + ')' : ''}`);
-              } else {
-                const { hora, extra } = L.datosSimple(it.e, it.fija);
-                b.push(`       ${hora ? hora + ' ' : ''}${it.e.titulo}${extra ? ' (' + extra + ')' : ''}`);
-              }
-            }
-          } else {
-            b.push(...ev(bl.e, '•'));
-          }
-        }
-        const x = de('EXTERNA'); if (x.length) { b.push('   • Externas:'); x.forEach(e => b.push(...ev(e, '  -'))); }
+        for (const bl of L.bloquesFuncionarios(f, evs)) pushFunc(b, bl);
+        de('EXTERNA').forEach(e => b.push(...ev(e, '•')));
       }
       if (b.length) ln.push(`  ${L.DIAS[i + 1].toUpperCase()} ${L.fechaCorta(f)}`, ...b);
     });
@@ -401,60 +407,69 @@ function mEnvio(titulo, o) {
 }
 
 // ============ SEMANA ============
+const renderInfoCum = (de, f, i, E, dups, cum, chips) => {
+  const info = de('INFO'), cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f);
+  return chips(info) +
+    grupo('cum', '🎂 ¡Feliz cumpleaños!', cs.map(c => { const cid = c.func_id || c.id, ok = adm() || (ed() && /^CU/.test(cid)); return `<button class="gl cumn" data-a="${ok ? 'edit-cum' : 'nada'}" data-id="${esc(cid)}">${L.dow(c.fecha) > 5 ? `<b>${L.DIAS[L.dow(c.fecha)].slice(0, 3)} ${+c.dia}</b> ` : ''}${esc(L.nombreCumple(c))}</button>`; }));
+};
+const renderBloqueFunc = (b, f, E, dups) => {
+  if (b.kind === 'ev') return evChip(L.conHoraFija(b.e, b.fija), E, dups.has(b.e.id));
+  return grupo(K_SEC[b.sec] || 'func', b.nombre, b.items.map(it => linFija(it.m, f, !!b.subtipo)));
+};
 function celdaSemana(f, i, barra, E, dups, cum) {
   const evs = L.eventosDe(f), de = k => evs.filter(e => L.seccionDe(e) === k), chips = l => l.map(e => evChip(e, E, dups.has(e.id))).join('');
   let h = '';
-  if (barra === 'INFO') { // bajo la fecha: información (plazos, feriados, cambios de horario) en rojo y cumpleaños
-    const info = de('INFO'), cs = cum.filter(c => i === 4 ? c.fecha >= f : c.fecha === f);
-    h += E ? chips(info) : grupo('nota', '', info.map(linEv));
-    h += grupo('cum', '🎂 ¡Feliz cumpleaños!', cs.map(c => { const cid = c.func_id || c.id, ok = adm() || (ed() && /^CU/.test(cid)); return `<button class="gl cumn" data-a="${ok ? 'edit-cum' : 'nada'}" data-id="${esc(cid)}">${L.dow(c.fecha) > 5 ? `<b>${L.DIAS[L.dow(c.fecha)].slice(0, 3)} ${+c.dia}</b> ` : ''}${esc(L.nombreCumple(c))}</button>`; }));
+  if (barra === 'CRONO') {
+    h += renderInfoCum(de, f, i, E, dups, cum, chips);
+    for (const b of L.bloquesDia(f, evs)) {
+      if (b.kind === 'est' || b.kind === 'ext') h += evChip(b.e, E, dups.has(b.e.id));
+      else if (b.kind === 'ref') h += grupo('ref', 'Reforzamiento', b.items.map(m => linMat(m, /^reforzamiento\s+/i, f)));
+      else if (b.kind === 'tal') h += grupo('tal', 'Talleres extraescolares', b.items.map(m => linMat(m, /^taller(?:es)?\s+(de\s+)?/i, f)));
+      else h += renderBloqueFunc(b, f, E, dups);
+    }
+  } else if (barra === 'INFO') { // bajo la fecha: información (plazos, feriados, cambios de horario) en rojo y cumpleaños
+    h += renderInfoCum(de, f, i, E, dups, cum, chips);
   } else if (barra === 'ESTUDIANTES') {
     h += chips(de('ESTUDIANTES'));                                                                                 // actividades con estudiantes (azul)
   } else if (barra === 'REF' || barra === 'TAL') { // al final del día, en sub-filas propias: así quedan alineados entre días
     const ref = barra === 'REF', rut = L.rutinaDe(f, ref ? { REFORZAMIENTO: 1 } : { TALLER_ACLE: 1 });
     h += ref ? grupo('ref', 'Reforzamiento', rut.map(m => linMat(m, /^reforzamiento\s+/i, f))) : grupo('tal', 'Talleres extraescolares', rut.map(m => linMat(m, /^taller(?:es)?\s+(de\s+)?/i, f)));
   } else {
-    // 1 y 2. UTP, PIE y Dirección/Colegio: simples y fijas agrupadas por estamento; con detalle como tarjeta propia; ordenados por primera hora
-    for (const b of L.bloquesFuncionarios(f, evs)) {
-      if (b.kind === 'ev') {
-        h += evChip(L.conHoraFija(b.e, b.fija), E, dups.has(b.e.id));
-      } else if (E) {
-        const fijas = [];
-        for (const it of b.items) {
-          if (it.kind === 'fija') fijas.push(it.m);
-          else h += evChip(it.e, true, dups.has(it.e.id));
-        }
-        if (fijas.length) h += grupo(K_SEC[b.sec] || 'func', b.nombre, fijas.map(m => linFija(m, f, !!b.subtipo)));
-      } else {
-        h += grupo(K_SEC[b.sec] || 'func', b.nombre, b.items.map(it => it.kind === 'fija' ? linFija(it.m, f, !!b.subtipo) : linFuncEv(it.e, it.fija)));
-      }
-    }
-    const ext = de('EXTERNA'); h += E ? chips(ext) : grupo('ext', 'Externas', ext.map(linEv));                     // 3. externas (gris), siempre al final del día
+    // 1 y 2. UTP, PIE y Dirección/Colegio: eventos sueltos con su título y reuniones fijas agrupadas; ordenados por primera hora
+    for (const b of L.bloquesFuncionarios(f, evs)) h += renderBloqueFunc(b, f, E, dups);
+    h += chips(de('EXTERNA'));                                                                                     // 3. externas (gris), siempre al final del día
   }
-  const fija = barra === 'REF' || barra === 'TAL';
+  const fija = barra === 'REF' || barra === 'TAL', crono = barra === 'CRONO';
   const add = fija ? (adm() && barra === 'TAL' ? `<button class="add" data-a="nueva-mat" data-d="${i + 1}" aria-label="Agregar taller o reforzamiento">${ic('plus')}</button>` : '')
-    : ed() ? `<button class="add" data-a="nuevo-ev" data-f="${f}" data-s="${barra}" aria-label="Agregar actividad">${ic('plus')}</button>` : '';
-  return `<div class="wk-cell ${fija ? 'fila-tal fila-' + barra.toLowerCase() : barra === 'INFO' ? 'fila-info' : ''} ${i === 4 ? 'u' : ''}" ${fija ? '' : `data-drop="sec:${f}:${barra}"`}><span class="dlbl">${L.DIAS[i + 1]} ${L.fechaCorta(f)}</span>${h}${add}</div>`;
+    : ed() ? `<button class="add" data-a="nuevo-ev" data-f="${f}" ${crono ? '' : `data-s="${barra}" `}aria-label="Agregar actividad">${ic('plus')}</button>` : '';
+  const cls = fija ? 'fila-tal fila-' + barra.toLowerCase() : barra === 'INFO' ? 'fila-info' : crono ? 'fila-crono' : '';
+  const drop = fija ? '' : crono ? `data-drop="dia:${f}"` : `data-drop="sec:${f}:${barra}"`;
+  return `<div class="wk-cell ${cls} ${i === 4 ? 'u' : ''}" ${drop}><span class="dlbl">${L.DIAS[i + 1]} ${L.fechaCorta(f)}</span>${h}${add}</div>`;
 }
 function vSemana() {
-  const l = lunes(), w = L.semanaDe(l), dis = ed() && w ? '' : 'disabled', E = ui.edit && ed();
+  const l = lunes(), w = L.semanaDe(l), dis = ed() && w ? '' : 'disabled', E = ui.edit && ed(), crono = !!ui.semCrono;
   const inp = (k, lbl, ph) => `<div class="fld"><label>${lbl}</label><input data-inline="1" data-c="sem" data-k="${k}" value="${esc(w ? w[k] : '')}" placeholder="${ph}" maxlength="300" ${dis}></div>`;
   const dias = [0, 1, 2, 3, 4].map(i => L.addDias(l, i)), cum = L.cumplesEntre(l, L.addDias(l, 6));
   const dups = new Set(); let ndup = 0, nev = 0; if (E) for (const f of dias) for (const id of L.duplicados(L.eventosDe(f))) { dups.add(id); ndup++; }
   for (const f of dias) nev += L.eventosDe(f).length;
   let g = '<div class="wk2">' + dias.map((f, i) => { const n = L.ausenciasDe(f).length; return `<div class="wk-d ${f === L.hoy() ? 'today' : ''}" data-a="ir-dia" data-f="${f}"><b>${L.DIAS[i + 1]}</b><span>${L.fechaCorta(f)}</span>${n ? `<i class="tag pink">${n} aus.</i>` : ''}</div>`; }).join('');
-  const hayRef = dias.some(f => L.rutinaDe(f, { REFORZAMIENTO: 1 }).length), hayTal = dias.some(f => L.rutinaDe(f, { TALLER_ACLE: 1 }).length);
-  const hayInfo = E || dias.some((f, i) => L.eventosDe(f).some(L.esEspecial) || cum.some(c => i === 4 ? c.fecha >= f : c.fecha === f));
-  for (const [barra, nombre] of [['INFO', ''], ['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']]) {
-    if ((barra === 'INFO' && !hayInfo) || (barra === 'REF' && !hayRef) || (barra === 'TAL' && !hayTal && !adm())) continue;
-    g += (nombre || (barra === 'TAL' && !hayRef) ? `<div class="secbar">${nombre || 'Talleres y reforzamientos'}</div>` : '') + dias.map((f, i) => celdaSemana(f, i, barra, E, dups, cum)).join('');
+  if (crono) {
+    g += dias.map((f, i) => celdaSemana(f, i, 'CRONO', E, dups, cum)).join('');
+  } else {
+    const hayRef = dias.some(f => L.rutinaDe(f, { REFORZAMIENTO: 1 }).length), hayTal = dias.some(f => L.rutinaDe(f, { TALLER_ACLE: 1 }).length);
+    const hayInfo = E || dias.some((f, i) => L.eventosDe(f).some(L.esEspecial) || cum.some(c => i === 4 ? c.fecha >= f : c.fecha === f));
+    for (const [barra, nombre] of [['INFO', ''], ['ESTUDIANTES', 'Actividades estudiantes'], ['FUNCIONARIOS', 'Actividades funcionarios'], ['REF', 'Talleres y reforzamientos'], ['TAL', '']]) {
+      if ((barra === 'INFO' && !hayInfo) || (barra === 'REF' && !hayRef) || (barra === 'TAL' && !hayTal && !adm())) continue;
+      g += (nombre || (barra === 'TAL' && !hayRef) ? `<div class="secbar">${nombre || 'Talleres y reforzamientos'}</div>` : '') + dias.map((f, i) => celdaSemana(f, i, barra, E, dups, cum)).join('');
+    }
   }
   g += '</div>';
   const ley = [LEY_SEC[0], ['cum', 'Cumpleaños'], ...LEY_SEC.slice(1), ['ref', 'Reforzamiento'], ['tal', 'Taller extraescolar']];
   const btnCum = adm() || (ed() && all('cumpleanos').length && !all('funcionarios').some(f => f.cumpleanos)) ? `<button class="btn sm" data-a="edit-cum" data-id="" data-f="${l}">🎂 Cumpleaños</button>` : '';
   return head(w ? L.etiquetaSemana(w) : 'Semana', `${L.fechaCorta(l)} al ${L.fechaCorta(L.addDias(l, 4))} ${l.slice(0, 4)}${w ? ` · Semestre ${esc(w.semestre)}` : ' · fuera del año lectivo'}`, navFecha(7, 'Semana actual') + (ed() ? `<button class="btn sm ${E ? 'on' : ''}" data-a="modo-edit" aria-pressed="${E}">${E ? ic('check') + ' Terminar edición' : ic('edit') + ' Modo edición'}</button>${btnCum}` : '') + `<button class="btn sm" data-a="pdf">${ic('doc')} PDF carta</button><button class="btn sm dark" data-a="boletin">${ic('mail')} Boletín del viernes</button>`) +
-    (E ? `<div class="editbar">${ic('alert')}<div><b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). Las actividades agrupadas se separan en burbujas para editarlas. ${nev} actividades esta semana${ndup ? ` · <b>${ndup} posible${ndup > 1 ? 's' : ''} duplicado${ndup > 1 ? 's' : ''}</b> marcado${ndup > 1 ? 's' : ''} en amarillo` : ''}.</div></div>` : '') +
-    `<div class="card nopad semana ${E ? 'editing' : ''}">${g}</div>
+    `<div class="sem-opc"><label class="pchk sem-chk"><input type="checkbox" data-c="sem-crono" ${crono ? 'checked' : ''}><span>Orden cronológico</span></label><span class="muted sm">Todas las actividades de cada día por hora, sin separar por sección (también en PDF y boletín).</span></div>` +
+    (E ? `<div class="editbar">${ic('alert')}<div><b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). ${nev} actividades esta semana${ndup ? ` · <b>${ndup} posible${ndup > 1 ? 's' : ''} duplicado${ndup > 1 ? 's' : ''}</b> marcado${ndup > 1 ? 's' : ''} en amarillo` : ''}.</div></div>` : '') +
+    `<div class="card nopad semana ${E ? 'editing' : ''} ${crono ? 'crono' : ''}">${g}</div>
      <div class="legend semleg">${ley.map(([k, n]) => `<span><i class="sw k-${k}"></i>${n}</span>`).join('')}</div>`;
 }
 function mDuplicados() {
@@ -1051,7 +1066,7 @@ function mEvento(id, pre) {
   if (!ed() && !id) return;
   modal(id ? 'Editar evento' : 'Nuevo evento', `<form class="form" data-form="ev" data-id="${esc(id || '')}" ${!id && pre && pre.origen ? `data-origen="${esc(pre.origen)}"` : ''}>${campos([
     { k: 'titulo', label: 'Actividad', req: 1, ph: 'Ej.: Ensayo SIMCE 4° básicos' }, { k: 'fecha', label: 'Fecha', type: 'date', req: 1, w: 'half' }, { k: 'hora', label: 'Horario', ph: '09:00-10:30 (vacío = sin hora)', w: 'half', max: 20 },
-    { k: 'seccion', label: 'Sección', type: 'seg', options: SEC_OPC, hint: 'Información: plazos, feriados y cambios de horario (en rojo bajo la fecha). UTP, PIE, Colegio (convivencia, ACLE y dirección) y Externa son actividades con funcionarios; las externas van al final del día.' },
+    { k: 'seccion', label: 'Sección', type: 'seg', options: SEC_OPC, hint: 'Define el color de la tarjeta (y su fila cuando no se usa orden cronológico). Información: plazos, feriados y cambios de horario (en rojo bajo la fecha). UTP, PIE, Colegio (convivencia, ACLE y dirección) y Externa son actividades con funcionarios.' },
     { k: 'mensual', label: '¿Aparece en el calendario mensual?', type: 'seg', options: [['SI', 'Sí, es un hito del mes'], ['NO', 'No, solo en la semana']] },
     { k: 'web', label: 'Página web', type: 'check', texto: 'Publicar en la página web del colegio', hint: 'Marca la columna «web» de la base con SI; el script de la página web toma esas actividades.' }], e)}
     ${editorDet(e.detalle, e.seccion)}
@@ -1327,7 +1342,7 @@ const A = {
   'ev-mv': el => { const e = get('eventos', el.dataset.id); if (!e || !ed()) return; let f = L.addDias(e.fecha, +el.dataset.n); while (L.dow(f) > 5) f = L.addDias(f, Math.sign(+el.dataset.n)); put('eventos', { ...e, fecha: f }); if (L.lunesDe(f) !== lunes()) toast(`Movido al ${L.DIAS[L.dow(f)].toLowerCase()} ${L.fechaCorta(f)} (otra semana)`, 'ok'); },
   'edit-cum': el => mCumple(el.dataset.id, el.dataset.f),
   'cum-quitar': el => { const f = get('funcionarios', el.dataset.id); if (!f || !adm()) return; put('funcionarios', { ...f, cumpleanos: '' }); cerrarModal(); toast('Cumpleaños quitado', 'ok'); },
-  pdf: () => { toast('Generando PDF…'); import('./pdf.js').then(m => m.pdfSemana(lunes())).then(n => toast('PDF descargado: ' + n, 'ok')).catch(e => toast(e.message || 'No se pudo generar el PDF', 'err')); },
+  pdf: () => { toast('Generando PDF…'); import('./pdf.js').then(m => m.pdfSemana(lunes(), { crono: !!ui.semCrono })).then(n => toast('PDF descargado: ' + n, 'ok')).catch(e => toast(e.message || 'No se pudo generar el PDF', 'err')); },
   cerrar: cerrarModal, 'cerrar-ovl': (el, e) => { if (e.target === el) cerrarModal(); },
   'det-cur': el => pickCursos(el.closest('.dcur').querySelector('input')), 'pick-ok': pickOk, 'pick-limpiar': () => document.querySelectorAll('.pop-ovl [data-pv]').forEach(x => { x.checked = false; }),
   'pick-part': () => pickParticipantes(), 'pick-part-ok': pickPartOk,
@@ -1379,7 +1394,7 @@ const A = {
   'parte-aus': () => mAusencia('', { fecha: ui.fecha, volver: 'parte' }),
   'parte-tabla': () => copiarTabla(), 'parte-gmail': () => { copiarTabla(); },
   'parte-png': async () => { const cv = await parteImagen(mEnvio.o.datos), a = document.createElement('a'); a.href = URL.createObjectURL(await pngDe(cv)); a.download = `Parte_diario_${ui.fecha}.png`; document.body.appendChild(a); a.click(); a.remove(); },
-  'parte-img': async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': parteImagen(mEnvio.o.datos).then(pngDe) })]); toast('Imagen copiada: pégala en el correo', 'ok'); } catch { toast('Este navegador no permite copiar imágenes aquí: usa «Descargar imagen» y adjúntala', 'err'); } }, boletin: () => mEnvio('Boletín semanal', boletin(lunes())),
+  'parte-img': async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': parteImagen(mEnvio.o.datos).then(pngDe) })]); toast('Imagen copiada: pégala en el correo', 'ok'); } catch { toast('Este navegador no permite copiar imágenes aquí: usa «Descargar imagen» y adjúntala', 'err'); } }, boletin: () => mEnvio('Boletín semanal', boletin(lunes(), { crono: !!ui.semCrono })),
   'copiar-txt': () => copiar(mEnvio.o.texto), 'copiar-html': () => copiar(mEnvio.o.texto, mEnvio.o.html),
   mes: el => ui.mes = el.dataset.m, 'sec-mes': el => ui.secMes = el.dataset.v, htab: el => ui.hTab = el.dataset.v, ciclo: el => { ui.ciclo = el.dataset.v; ui.curso = ''; }, curso: el => ui.curso = el.dataset.v,
   'ver-curso': el => { ui.curso = el.dataset.id; ui.hTab = 'curso'; }, sabdia: el => ui.sabDia = +el.dataset.v, sabj: el => ui.sabJ = el.dataset.v, edif: el => ui.edificio = el.dataset.v, 'esp-ord': () => { ui.espOrd = !ui.espOrd; }, 'rev-fix': el => revFix(el.dataset.t, el.dataset.id), 'rev-g': el => { ui.revG = el.dataset.v; ui.revN = 0; }, 'rev-s': el => { ui.revS = el.dataset.v; ui.revN = 0; }, 'rev-mas': () => { ui.revN = (ui.revN || 60) + 60; }, 'rev-ign-ver': () => { ui.revIgn = !ui.revIgn; },
@@ -1414,6 +1429,7 @@ document.addEventListener('change', e => {
   else if (c === 'func') { ui.func = el.value; pedir(); }
   else if (c === 'ver-como') { ui.verComo = el.value; pedir(); }
   else if (c === 'inicio-doc') { try { localStorage.setItem('sigutp:inicio-doc', el.checked ? '1' : '0'); } catch { } toast(el.checked ? 'Al abrir verás la vista docente' : 'Al abrir verás la gestión', 'ok'); }
+  else if (c === 'sem-crono') { ui.semCrono = el.checked; try { localStorage.setItem('sigutp:sem-crono', el.checked ? '1' : '0'); } catch { } pedir(); }
   else if (c === 'esp-ubic') { const x = get('espacios', el.dataset.id); if (x && adm() && (x.ubicacion || '') !== el.value.trim()) { put('espacios', { ...x, ubicacion: el.value.trim() }); toast('Ubicación guardada', 'ok'); } }
   else if (el.dataset && (el.dataset.pe || el.dataset.sp || el.dataset.spm || el.dataset.spf)) { if (D.alEscribir(el)) pedir(); }
   else if (P.cambioPlan(el)) pedir();
